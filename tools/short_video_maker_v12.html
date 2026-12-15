@@ -1,0 +1,3117 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101116">
+<title>Short Video Maker Ver.12 — Non-blocking Trim Range Editing</title>
+<style>
+:root{color-scheme:dark;--bg:#101116;--panel:#191b23;--panel2:#20232d;--line:#303440;--text:#f4f5f8;--muted:#a4a9b6;--accent:#8b9cff;--accent2:#6579f5}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+body{padding:26px 18px 40px}
+.app{width:min(1180px,100%);margin:0 auto}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:22px}
+h1{font-size:clamp(22px,3vw,30px);margin:0;font-weight:750;letter-spacing:.01em}
+.lead{margin:7px 0 0;color:var(--muted);font-size:13px}
+.layout{display:grid;grid-template-columns:minmax(280px,400px) minmax(300px,1fr);gap:22px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+.panel h2{font-size:15px;margin:0 0 15px;font-weight:700}
+.field{margin:0 0 17px}
+.field:last-child{margin-bottom:0}
+.field label,.field .label{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px;font-weight:650;margin-bottom:8px}
+.hint{font-size:11px;color:var(--muted);font-weight:400}
+input[type=text],input[type=number],select{width:100%;min-height:42px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);padding:10px 12px;font:inherit;font-size:14px;outline:none}
+input[type=text]:focus,input[type=number]:focus,select:focus{border-color:var(--accent)}
+input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}
+input[type=color]{width:42px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:3px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+.file-drop{display:block;border:1px dashed #596071;border-radius:13px;padding:16px;background:#20232d;text-align:center;cursor:pointer;transition:.15s}
+.file-drop:hover{border-color:var(--accent);background:#252a38}
+.file-drop strong{display:block;font-size:13px;margin-bottom:5px}
+.file-drop span{color:var(--muted);font-size:11px}
+.file-drop input{display:none}
+.file-name{margin-top:8px;color:var(--muted);font-size:11px;overflow-wrap:anywhere;line-height:1.5}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.color-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.check-row{display:flex;align-items:center;gap:9px;font-size:13px;color:#e3e5eb}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:20px}
+button{border:0;border-radius:11px;min-height:44px;padding:11px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:filter .15s,transform .15s}
+button:hover:not(:disabled){filter:brightness(1.12)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.38;cursor:not-allowed}
+.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:white}
+.secondary{background:#2b2f3b;color:var(--text);border:1px solid #3a4050}
+.stop{background:#8d3949;color:white}
+.status{margin-top:12px;min-height:22px;color:var(--muted);font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.quality-note{border:1px solid #343b4b;border-radius:11px;background:#171a22;padding:11px 12px;margin:3px 0 15px;color:#c4cad8;font-size:11px;line-height:1.6}
+.quality-note strong{color:#fff}
+.preview-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+.preview-head{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-size:12px}
+.preview-shell{width:min(100%,700px);aspect-ratio:9/16;background:#08090d;border:1px solid #343846;border-radius:18px;overflow:hidden;box-shadow:0 18px 55px #0008;position:relative}
+#preview{display:block;width:100%;height:100%;object-fit:fill}
+.preview-drag-layer{position:absolute;inset:0;pointer-events:none}
+.position-guide{position:absolute;border:2px dashed rgba(255,255,255,.96);background:rgba(255,255,255,.035);box-shadow:0 0 0 9999px rgba(0,0,0,.08);border-radius:3px;pointer-events:auto;touch-action:none;cursor:move;display:none}
+.position-guide::after{content:attr(data-label);position:absolute;left:7px;top:7px;background:rgba(0,0,0,.76);color:#fff;border-radius:6px;padding:5px 7px;font-size:10px;white-space:nowrap;pointer-events:none}
+.position-guide:active{cursor:grabbing}
+#titleGuide{border-style:solid;border-color:#ffd36a;background:rgba(255,211,106,.07)}
+#titleGuide::after{background:rgba(105,70,0,.88)}
+.mini-select{width:auto;min-height:34px;padding:6px 9px;font-size:11px}
+.inline-button{min-height:34px;padding:7px 10px;font-size:11px}
+.preview-note{max-width:700px;width:100%;color:var(--muted);font-size:11px;line-height:1.6}
+.timeline-panel{width:min(100%,700px);border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:13px 15px;}
+.timeline-top{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;margin-bottom:9px}
+.timeline-top strong{font-size:13px}
+.timeline-clock{font-variant-numeric:tabular-nums;color:#e5e8f2;white-space:nowrap}
+.timeline-transport{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin:2px 0 5px}
+.timeline-transport button{min-width:48px;min-height:34px;padding:6px 10px;font-size:11px;white-space:nowrap}
+.timeline-transport .transport-main{min-width:112px;font-size:12px}
+.timeline-transport .transport-stop{min-width:66px}
+.timeline-transport button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.timeline-range{display:block;width:100%;height:26px;margin:0;padding:0;background:transparent;accent-color:var(--accent);cursor:pointer;touch-action:pan-y}
+.timeline-range:disabled{opacity:.45;cursor:not-allowed}
+.timeline-range::-webkit-slider-runnable-track{height:8px;border-radius:99px;background:var(--timeline-gradient, #343946)}
+.timeline-range::-moz-range-track{height:8px;border-radius:99px;background:var(--timeline-gradient, #343946)}
+.timeline-range::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-5px;border-radius:50%;background:#fff;border:3px solid var(--accent2);box-shadow:0 1px 5px #0008}
+.timeline-range::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#fff;border:3px solid var(--accent2);box-shadow:0 1px 5px #0008}
+.timeline-footer{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin-top:7px}
+.timeline-actions{display:flex;gap:7px;flex-wrap:wrap}
+.timeline-help{font-size:10px;color:var(--muted)}
+
+.trim-range-legend{display:none;justify-content:flex-end;gap:12px;margin:-2px 1px 0;color:var(--muted);font-size:9px}
+.trim-range-legend span{display:inline-flex;align-items:center;gap:5px}
+.legend-dot{display:inline-block;width:8px;height:8px;border-radius:50%}
+.legend-dot.committed{background:#5269c9}.legend-dot.draft{background:#bd8435}
+.trim-edit-toolbar[data-editing="true"]+.trim-range-legend{display:flex}
+.trim-edit-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;margin:2px 0 7px;border:1px solid var(--line);border-radius:10px;background:#171a22}
+.trim-edit-state{display:flex;align-items:center;gap:8px;min-width:0;font-size:11px;color:var(--muted)}
+.trim-edit-indicator{display:inline-flex;align-items:center;border-radius:999px;padding:4px 8px;background:#59401d;color:#ffe0a1;font-weight:750;white-space:nowrap}
+.trim-edit-indicator[hidden]{display:none}
+.trim-edit-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.trim-edit-actions button{min-height:31px}
+.trim-edit-note{margin-top:8px;padding:9px 10px;border:1px solid #384052;border-radius:9px;background:#171a22;color:var(--muted);font-size:10px;line-height:1.55}
+.trim-edit-note[data-editing="true"]{border-color:#98702f;background:#241e14;color:#ffe0a1}
+.trim-edit-toolbar[data-editing="true"]{border-color:#98702f;background:#211b12}
+@media(max-width:520px){.trim-edit-toolbar{align-items:flex-start}.trim-edit-state{width:100%}.trim-edit-actions{width:100%}.trim-edit-actions button{flex:1}}
+progress{width:100%;height:7px;display:none;accent-color:var(--accent);margin-top:9px}
+.hidden-video{position:fixed;width:1px;height:1px;left:-10px;top:-10px;opacity:0;pointer-events:none}
+.small-separator{height:1px;background:var(--line);margin:18px 0}
+@media(max-width:800px){body{padding:18px 12px 28px}.layout{grid-template-columns:1fr}.preview-wrap{grid-row:1}.preview-shell{max-width:100%}.panel{padding:15px}header{margin-bottom:16px}}
+@media(max-width:420px){.actions{grid-template-columns:1fr}.two{gap:9px}}
+
+/* Ver.8 desktop editing workspace */
+@media(min-width:801px){
+  html,body{height:100%;overflow:hidden}
+  body{padding:0}
+  .app{width:100%;max-width:none;height:100dvh;margin:0;padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px}
+  header{flex:0 0 auto;align-items:center;margin:0;min-height:48px;padding:0 2px}
+  h1{font-size:23px}
+  .lead{font-size:11px;margin-top:3px}
+  .header-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+  .header-actions button{min-height:34px;padding:7px 11px;font-size:11px}
+  .layout{flex:1;min-height:0;grid-template-columns:minmax(310px,365px) minmax(420px,1fr);gap:13px;align-items:stretch}
+  .panel{min-height:0;overflow:auto;padding:14px;border-radius:14px;scrollbar-width:thin}
+  .panel h2{margin-bottom:11px}
+  .editor-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:0 0 13px;position:sticky;top:-14px;z-index:5;padding:2px 0 9px;background:var(--panel)}
+  .editor-tab{min-width:0;min-height:39px;padding:6px 3px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--muted);font-size:10px;line-height:1.25}
+  .editor-tab[aria-selected="true"]{background:#303955;border-color:var(--accent);color:#fff;box-shadow:inset 0 -2px 0 var(--accent)}
+  .editor-tab-panel{display:none}
+  .editor-tab-panel.active{display:block;animation:tabIn .12s ease-out}
+  @keyframes tabIn{from{opacity:.65;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
+  .editor-tab-panel>.field:last-child{margin-bottom:4px}
+  .field{margin-bottom:13px}
+  .field label,.field .label{font-size:12px;margin-bottom:6px}
+  input[type=text],input[type=number],select{min-height:36px;padding:7px 9px;font-size:12px;border-radius:8px}
+  .file-drop{padding:12px}
+  .file-drop strong{font-size:12px}
+  .file-drop span{font-size:10px}
+  .file-name{font-size:10px}
+  .two{gap:9px}
+  button{min-height:38px;border-radius:9px;font-size:12px}
+  .inline-button{min-height:31px;padding:6px 9px;font-size:10px}
+  .quality-note{font-size:10px;line-height:1.55;margin-bottom:11px}
+  .actions{margin-top:12px;gap:7px}
+  .status{margin-top:9px;font-size:10px}
+  .preview-wrap{min-height:0;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto auto;gap:7px;align-items:stretch;justify-items:stretch}
+  .preview-head{min-height:30px;font-size:11px;padding:0 2px}
+  .preview-head strong{color:var(--text)}
+  .preview-stage{min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+  .preview-shell{width:auto;max-width:100%;max-height:100%;aspect-ratio:9/16;border-radius:12px;box-shadow:0 10px 32px #0008}
+  .preview-controls{display:flex;align-items:center;justify-content:center;gap:7px;min-height:34px}
+  .preview-controls button{min-height:31px;padding:6px 12px;font-size:11px}
+  .preview-controls .primary{min-width:94px}
+  .mode-switch{display:flex;gap:4px;margin-left:auto}
+  .mode-switch button{min-height:30px;padding:5px 10px;font-size:10px;background:#252936;color:var(--muted);border:1px solid var(--line)}
+  .mode-switch button[aria-pressed="true"]{background:#303955;border-color:var(--accent);color:#fff}
+  .mini-select{display:none!important}
+  .preview-note{font-size:9px;line-height:1.4;max-width:none;width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .workspace-feedback{width:100%;min-height:18px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+
+.media-diagnostics{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 12px}
+.media-diagnostics summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--text);user-select:none}
+.media-diagnostics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.media-diagnostic-item{min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px}
+.media-diagnostic-item .k{font-size:10px;color:var(--muted);margin-bottom:4px}
+.media-diagnostic-item .v{font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.media-diagnostics-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.media-diagnostics-actions button{min-height:36px;font-size:11px;padding:8px 11px}
+.media-diagnostic-log{margin-top:9px;max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#0d0f14;color:#c5ccda;border:1px solid var(--line);border-radius:8px;padding:9px;font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.media-diagnostic-note{margin-top:8px;color:var(--muted);font-size:10px;line-height:1.5}
+@media(max-width:560px){.media-diagnostics-grid{grid-template-columns:1fr}}
+  .workspace-feedback progress{margin:0;height:6px}
+  .workspace-feedback .status{margin:0;min-height:14px;font-size:9px;text-align:center;line-height:1.3;max-height:2.6em;overflow:auto}
+  .timeline-panel{width:100%;padding:9px 12px;border-radius:11px;align-self:end}
+  .timeline-transport{gap:6px;margin:3px 0 4px}
+  .timeline-transport button{min-height:30px;min-width:44px;padding:5px 9px;font-size:10px}
+  .timeline-transport .transport-main{min-width:104px;font-size:11px}
+  .timeline-transport .transport-stop{min-width:58px}
+  .timeline-top{margin-bottom:3px;font-size:11px}
+  .timeline-top strong{font-size:12px}
+  .timeline-range{height:22px}
+  .timeline-footer{margin-top:3px}
+  .timeline-help{font-size:9px}
+  .timeline-actions{gap:5px}
+  .range-with-number{display:flex;align-items:center;gap:8px;width:100%}
+  .range-with-number input[type=range]{flex:1;min-width:40px}
+  .range-number{width:68px!important;min-width:68px!important;min-height:30px!important;padding:4px 6px!important;text-align:right;font-size:11px!important;font-variant-numeric:tabular-nums}
+  .small-separator{margin:12px 0}
+  .shortcut-dialog{width:min(620px,calc(100vw - 32px));max-width:none;border:1px solid var(--line);border-radius:16px;padding:0;background:var(--panel);color:var(--text);box-shadow:0 24px 80px #000b}
+  .shortcut-dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
+  .shortcut-dialog-inner{padding:18px}
+  .shortcut-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 20px}
+  .shortcut-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:11px}
+  kbd{display:inline-block;border:1px solid #555d70;border-bottom-width:2px;border-radius:5px;background:#242936;padding:2px 6px;color:#fff;font:600 10px ui-monospace,monospace;white-space:nowrap}
+  .dialog-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .dialog-head h2{margin:0;font-size:16px}
+  .range-number:focus{border-color:var(--accent)}
+  .quality-details{margin:10px 0;font-size:11px}
+  .quality-details summary{cursor:pointer;color:#d6daea;padding:7px 0}
+  .quality-details[open] summary{margin-bottom:6px}
+}
+@media(max-width:800px){
+  html,body{height:auto;overflow:auto}
+  body{padding:18px 12px 28px}
+  .app{width:min(1180px,100%);height:auto;min-height:100dvh;margin:0 auto;padding:0;display:block}
+  header{margin-bottom:16px;align-items:flex-start}
+  .header-actions{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+  .header-actions button{min-height:34px;padding:6px 9px;font-size:10px}
+  .layout{grid-template-columns:1fr;gap:14px}
+  .preview-wrap{grid-row:1;display:flex;flex-direction:column;align-items:center;gap:10px;height:auto}
+  .preview-stage{width:100%;display:flex;align-items:center;justify-content:center;min-height:0}
+  .preview-shell{max-width:100%;max-height:none}
+  .panel{padding:15px;overflow:visible}
+  .editor-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-bottom:12px}
+  .editor-tab{min-width:0;min-height:38px;padding:5px 2px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--muted);font-size:10px}
+  .editor-tab[aria-selected="true"]{background:#303955;border-color:var(--accent);color:#fff}
+  .editor-tab-panel{display:none}
+  .editor-tab-panel.active{display:block}
+  .mode-switch{display:flex;gap:4px}
+  .mode-switch button{min-height:30px;padding:5px 8px;font-size:10px}
+  .mini-select{display:none!important}
+  .range-with-number{display:flex;align-items:center;gap:8px;width:100%}
+  .range-with-number input[type=range]{flex:1;min-width:40px}
+  .range-number{width:68px!important;min-width:68px!important;min-height:32px!important;padding:4px 6px!important;text-align:right;font-size:11px!important}
+  .preview-note{white-space:normal;text-align:left}
+  .workspace-feedback{width:100%;display:flex;flex-direction:column;gap:3px}
+  .workspace-feedback progress{margin:0;height:6px}
+  .workspace-feedback .status{margin:0;min-height:18px;font-size:10px}
+  .timeline-panel{width:100%}
+  .timeline-transport{gap:5px;margin:5px 0 7px}
+  .timeline-transport button{min-width:42px;min-height:36px;padding:6px 9px;font-size:11px}
+  .timeline-transport .transport-main{min-width:100px}
+  .timeline-transport .transport-stop{min-width:58px}
+  .shortcut-dialog{width:min(620px,calc(100vw - 24px));max-width:none;border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--text)}
+  .shortcut-dialog::backdrop{background:#0009}
+  .shortcut-dialog-inner{padding:15px}
+  .shortcut-grid{display:grid;grid-template-columns:1fr;gap:5px}
+  .shortcut-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:11px}
+  kbd{display:inline-block;border:1px solid #555d70;border-bottom-width:2px;border-radius:5px;background:#242936;padding:2px 6px;color:#fff;font:600 10px ui-monospace,monospace;white-space:nowrap}
+  .dialog-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .dialog-head h2{margin:0;font-size:15px}
+}
+@media(max-width:420px){
+  .editor-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .two{gap:9px}
+  .actions{grid-template-columns:1fr 1fr}
+  .range-number{width:62px!important;min-width:62px!important}
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>Short Video Maker <span style="font-size:.55em;color:var(--muted);font-weight:600">Ver.12</span></h1>
+      <p class="lead">9:16 Shorts ／ 元動画の比率を維持して背景をブラー合成</p>
+    </div>
+    <div class="header-actions" aria-label="編集履歴とヘルプ">
+      <button id="undoButton" class="secondary" type="button" disabled title="元に戻す（Ctrl+Z）">↶ 元に戻す</button>
+      <button id="redoButton" class="secondary" type="button" disabled title="やり直す（Ctrl+Y）">↷ やり直す</button>
+      <button id="showShortcuts" class="secondary" type="button" title="ショートカット一覧（?）">キー操作 ?</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel" aria-label="編集設定">
+      <div class="editor-panel-heading">
+        <h2 id="editorPanelTitle">トリミング・素材</h2>
+      </div>
+      <div class="editor-tabs" role="tablist" aria-label="編集カテゴリー">
+        <button class="editor-tab" type="button" role="tab" data-editor-tab="trim" aria-selected="true">素材・時間</button>
+        <button class="editor-tab" type="button" role="tab" data-editor-tab="title" aria-selected="false">タイトル</button>
+        <button class="editor-tab" type="button" role="tab" data-editor-tab="video" aria-selected="false">映像配置</button>
+        <button class="editor-tab" type="button" role="tab" data-editor-tab="background" aria-selected="false">背景</button>
+        <button class="editor-tab" type="button" role="tab" data-editor-tab="export" aria-selected="false">書き出し</button>
+      </div>
+
+      <div class="editor-tab-panel active" role="tabpanel" data-editor-panel="trim">
+        <div class="field">
+          <label>動画ファイル</label>
+          <label class="file-drop">
+            <strong>動画を選択</strong>
+            <span>拡張子・MIME制限なし。動画ファイルを内容から解析します</span>
+            <input id="videoFile" type="file" aria-label="ファイル識別子に制限を設けず動画ファイルを選択">
+          </label>
+          <div class="file-name" id="fileName">動画はまだ選択されていません</div>
+        </div>
+        <div class="small-separator"></div>
+        <div class="field">
+          <label>再生範囲（時間トリミング）</label>
+          <div class="two">
+            <div class="field">
+              <label for="trimStart">開始時間 <span id="trimStartLabel" class="hint">0:00.00</span></label>
+              <input id="trimStart" type="number" min="0" step="0.01" value="0">
+            </div>
+            <div class="field">
+              <label for="trimEnd">終了時間 <span id="trimEndLabel" class="hint">動画の終端</span></label>
+              <input id="trimEnd" type="number" min="0" step="0.01" value="0">
+            </div>
+          </div>
+          <div class="two">
+            <button id="setTrimStartToCurrent" class="secondary inline-button" type="button" disabled>仮の開始点に設定</button>
+            <button id="setTrimEndToCurrent" class="secondary inline-button" type="button" disabled>仮の終了点に設定</button>
+          </div>
+          <div class="hint" id="trimSummary" style="margin-top:8px">動画を読み込むと、開始・終了時間を設定できます。</div>
+          <div class="trim-edit-note" id="trimEditNote">開始・終了点を変更すると範囲編集モードに入り、確定するまで動画全体を自由に再生できます。</div>
+        </div>
+        <div class="field">
+          <label class="check-row"><input id="fadeOutEnabled" type="checkbox"> 最後にフェードアウトして終了する</label>
+          <div id="fadeOutControls" style="margin:10px 0 0 25px">
+            <label for="fadeOutDuration">フェードアウト時間 <span id="fadeOutDurationValue" class="hint">2.0 秒</span></label>
+            <input id="fadeOutDuration" type="range" min="0.2" max="8" step="0.1" value="2">
+            <div class="hint">指定したトリミング終了時間から逆算して、映像は黒へ、音声は無音へ滑らかに移行します。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="editor-tab-panel" role="tabpanel" data-editor-panel="title">
+        <div class="field">
+          <label for="titleText">上部タイトル</label>
+          <input id="titleText" type="text" maxlength="100" placeholder="タイトルを入力" value="">
+        </div>
+        <div class="two">
+          <div class="field">
+            <label for="titleSize">文字サイズ <span id="titleSizeValue" class="hint">58 px</span></label>
+            <input id="titleSize" type="range" min="30" max="100" value="58">
+          </div>
+          <div class="field">
+            <label for="titleColor">文字色</label>
+            <div class="color-row"><span class="hint">タイトル</span><input id="titleColor" type="color" value="#ffffff"></div>
+          </div>
+        </div>
+        <div class="field">
+          <label>タイトルの配置</label>
+          <div class="two">
+            <div><label for="titleX" class="hint">左右 <span id="titleXValue">50%</span></label><input id="titleX" type="range" min="0" max="100" step="0.1" value="50"></div>
+            <div><label for="titleY" class="hint">上下 <span id="titleYValue">10.5%</span></label><input id="titleY" type="range" min="0" max="100" step="0.1" value="10.5"></div>
+          </div>
+          <div class="hint">プレビュー上部の「タイトル」モードを選び、黄色い枠をドラッグしても移動できます。</div>
+          <button id="resetTitlePosition" class="secondary inline-button" type="button">タイトル位置を初期位置に戻す</button>
+        </div>
+        <div class="field">
+          <label class="check-row"><input id="titlePlate" type="checkbox" checked> タイトルの後ろに半透明の帯を表示</label>
+        </div>
+      </div>
+
+      <div class="editor-tab-panel" role="tabpanel" data-editor-panel="video">
+        <div class="field">
+          <label for="videoScale">動画の表示サイズ <span id="videoScaleValue" class="hint">94%</span></label>
+          <input id="videoScale" type="range" min="65" max="100" value="94">
+        </div>
+        <div class="field">
+          <label>動画の配置</label>
+          <div class="two">
+            <div><label for="videoX" class="hint">左右 <span id="videoXValue">50%</span></label><input id="videoX" type="range" min="0" max="100" step="0.1" value="50"></div>
+            <div><label for="videoY" class="hint">上下 <span id="videoYValue">50%</span></label><input id="videoY" type="range" min="0" max="100" step="0.1" value="50"></div>
+          </div>
+          <div class="hint">元動画の縦横比を維持したまま、位置と表示サイズを変更できます。</div>
+          <button id="resetVideoPosition" class="secondary inline-button" type="button">動画位置を初期位置に戻す</button>
+        </div>
+      </div>
+
+      <div class="editor-tab-panel" role="tabpanel" data-editor-panel="background">
+        <div class="field">
+          <label for="blurAmount">背景ブラー <span id="blurValue" class="hint">24</span></label>
+          <input id="blurAmount" type="range" min="0" max="50" value="24">
+        </div>
+        <div class="field">
+          <label for="backgroundShade">背景の暗さ <span id="shadeValue" class="hint">30%</span></label>
+          <input id="backgroundShade" type="range" min="0" max="75" value="30">
+        </div>
+      </div>
+
+      <div class="editor-tab-panel" role="tabpanel" data-editor-panel="export">
+        <h2>高画質書き出し設定</h2>
+        <div class="two">
+          <div class="field">
+            <label for="outputResolution">ショート出力解像度</label>
+            <select id="outputResolution">
+              <option value="1080" selected>1080 × 1920（標準）</option>
+              <option value="1440">1440 × 2560（高解像度）</option>
+              <option value="2160">2160 × 3840（4K相当）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="qualityPreset">映像ビットレート</label>
+            <select id="qualityPreset">
+              <option value="1">高品質</option>
+              <option value="1.5" selected>最高品質</option>
+              <option value="2">最大品質</option>
+            </select>
+          </div>
+        </div>
+        <details class="quality-details">
+          <summary>映像・音声の処理について</summary>
+          <div class="quality-note">
+            <strong>音声：</strong>FFmpegで入力ファイルの先頭音声トラックを自動検出し、存在する場合はAAC 256 kbpsで収録します。フェードアウトを有効にすると音声にもフェードを適用します。<br>
+            <strong>映像：</strong>FFmpeg.wasmで映像を合成し、常に縦9:16のショート動画として高ビットレートで再エンコードします。入力が横長・縦長・正方形などの場合も、中央の動画全体は元の縦横比を維持し、余白は同じ映像を拡大・ブラーした背景で補います。時間トリミングでは指定区間の映像・音声だけを書き出します。<br>
+            <strong>注意：</strong>合成映像の再エンコードと音声のコンテナ用再エンコードは発生します。元データと完全同一のビット列を保つ方式ではありません。
+          </div>
+        </details>
+        <div class="actions">
+          <button id="startExport" class="primary" disabled>高画質で書き出す</button>
+          <button id="stopExport" class="stop" disabled>書き出し停止</button>
+          <button id="reset" class="secondary">設定をリセット</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="preview-wrap" aria-label="縦型プレビュー">
+      <div class="preview-head">
+        <strong id="previewLabel">ショート動画プレビュー（9:16）</strong>
+        <span id="outputDimensions">1080 × 1920</span>
+        <select id="editMode" class="mini-select" aria-label="プレビュー上の操作対象"><option value="video">動画の位置を移動</option><option value="title">タイトルを移動</option></select>
+      </div>
+      <div class="preview-stage">
+        <div class="preview-shell">
+          <canvas id="preview" width="1080" height="1920" tabindex="0" aria-label="縦型動画プレビュー。クリック後、Ctrl+矢印キーで選択対象を移動できます。"></canvas>
+          <div class="preview-drag-layer"><div id="videoGuide" class="position-guide" data-label="動画の位置をドラッグ"></div><div id="titleGuide" class="position-guide" data-label="タイトルの位置をドラッグ"></div></div>
+        </div>
+      </div>
+      <div class="preview-controls">
+        <div class="mode-switch" role="group" aria-label="プレビューの編集対象">
+          <button type="button" data-mode-target="video" aria-pressed="true">動画を選択 (V)</button>
+          <button type="button" data-mode-target="title" aria-pressed="false">タイトルを選択 (T)</button>
+        </div>
+      </div>
+      <div class="preview-note">プレビュー上の枠をドラッグして位置を調整できます。編集プレビューは軽量な540×960で描画し、書き出しは指定解像度でFFmpegが処理します。タイトルが未入力の場合、タイトル編集枠は表示されません。</div>
+      <div class="workspace-feedback" aria-live="polite">
+        <progress id="exportProgress" max="100" value="0"></progress>
+        <div class="status" id="status">動画を読み込むとプレビューできます。</div>
+        <details class="media-diagnostics" id="mediaDiagnostics">
+          <summary>メディア情報・互換性診断</summary>
+          <div class="media-diagnostics-grid">
+            <div class="media-diagnostic-item"><div class="k">コンテナ / MIME</div><div class="v" id="diagContainer">未解析</div></div>
+            <div class="media-diagnostic-item"><div class="k">映像コーデック</div><div class="v" id="diagVideoCodec">未解析</div></div>
+            <div class="media-diagnostic-item"><div class="k">音声コーデック</div><div class="v" id="diagAudioCodec">未解析</div></div>
+            <div class="media-diagnostic-item"><div class="k">映像デコード</div><div class="v" id="diagVideoDecode">未検査</div></div>
+            <div class="media-diagnostic-item"><div class="k">プレビュー経路</div><div class="v" id="diagPreviewPath">未検査</div></div>
+            <div class="media-diagnostic-item"><div class="k">FFmpeg.wasm</div><div class="v" id="diagFFmpegState">未起動</div></div>
+            <div class="media-diagnostic-item"><div class="k">映像サイズ / fps</div><div class="v" id="diagDimensions">未解析</div></div>
+            <div class="media-diagnostic-item"><div class="k">音声詳細</div><div class="v" id="diagAudioDetails">未解析</div></div>
+          </div>
+          <div class="media-diagnostics-actions">
+            <button id="runCodecTest" class="secondary" type="button" disabled>FFmpegで入力解析・デコード検査</button>
+            <button id="retryMediaAnalysis" class="secondary" type="button" disabled>Mediabunny解析を再試行</button>
+            <button id="copyMediaReport" class="secondary" type="button" disabled>診断レポートをコピー</button>
+          </div>
+          <div class="media-diagnostic-note" id="diagTestResult">Mediabunnyとブラウザーで解析できない動画も、FFmpegで入力情報と先頭フレームを検査できます。初回はコアのダウンロードが必要です。</div>
+          <pre class="media-diagnostic-log" id="diagLog" hidden></pre>
+        </details>
+      </div>
+      <div class="timeline-panel" aria-label="動画タイムライン">
+        <div class="timeline-top">
+          <strong>タイムライン</strong>
+          <span class="timeline-clock"><span id="timelineCurrent">0:00.00</span> / <span id="timelineDuration">0:00.00</span></span>
+        </div>
+        <div class="trim-edit-toolbar" id="trimEditToolbar">
+          <div class="trim-edit-state">
+            <span class="trim-edit-indicator" id="trimEditBadge" hidden>範囲編集中</span>
+            <span id="trimEditStatus">確定済みの範囲内を再生します</span>
+          </div>
+          <div class="trim-edit-actions">
+            <button id="beginTrimEdit" class="secondary inline-button" type="button" disabled>範囲を再編集</button>
+            <button id="applyTrimEdit" class="primary inline-button" type="button" hidden disabled>範囲を確定</button>
+            <button id="cancelTrimEdit" class="secondary inline-button" type="button" hidden disabled>キャンセル</button>
+          </div>
+        </div>
+        <div class="trim-range-legend" id="trimRangeLegend"><span><i class="legend-dot committed"></i>確定済み範囲</span><span><i class="legend-dot draft"></i>編集中の仮範囲</span></div>
+        <div class="timeline-transport" role="group" aria-label="再生操作">
+          <button id="timelineToStart" class="secondary" type="button" disabled title="トリミング範囲の開始へ移動 (Home)" aria-label="トリミング範囲の開始へ">|◀</button>
+          <button id="timelineBack5" class="secondary" type="button" disabled title="5秒戻る (Shift + ←)" aria-label="5秒戻る">−5秒</button>
+          <button id="playPause" class="primary transport-main" type="button" disabled aria-label="再生">▶ 再生</button>
+          <button id="timelineStop" class="secondary transport-stop" type="button" disabled title="一時停止してトリミング範囲の開始へ戻る" aria-label="停止して範囲の開始へ戻る">■ 停止</button>
+          <button id="timelineForward5" class="secondary" type="button" disabled title="5秒進む (Shift + →)" aria-label="5秒進む">+5秒</button>
+          <button id="timelineToEnd" class="secondary" type="button" disabled title="トリミング範囲の終了へ移動 (End)" aria-label="トリミング範囲の終了へ">▶|</button>
+        </div>
+        <input id="timelineSeek" class="timeline-range" type="range" min="0" max="0" step="0.01" value="0" disabled aria-label="再生位置">
+        <div class="timeline-footer">
+          <div class="timeline-actions">
+            <button id="timelineSetStart" class="secondary inline-button" type="button" disabled>仮の開始点に設定 (I)</button>
+            <button id="timelineSetEnd" class="secondary inline-button" type="button" disabled>仮の終了点に設定 (O)</button>
+          </div>
+          <span class="timeline-help">停止：範囲の先頭へ戻る　／　← / →：1秒移動　Shift：5秒移動</span>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<dialog id="shortcutDialog" class="shortcut-dialog" aria-labelledby="shortcutDialogTitle">
+  <div class="shortcut-dialog-inner">
+    <div class="dialog-head">
+      <h2 id="shortcutDialogTitle">キーボードショートカット</h2>
+      <button id="closeShortcuts" class="secondary inline-button" type="button">閉じる (Esc)</button>
+    </div>
+    <div class="shortcut-grid">
+      <div>
+        <div class="shortcut-row"><span>再生 / 一時停止</span><kbd>Space</kbd></div>
+        <div class="shortcut-row"><span>1秒戻る / 進む</span><kbd>← / →</kbd></div>
+        <div class="shortcut-row"><span>5秒戻る / 進む</span><kbd>Shift + ← / →</kbd></div>
+        <div class="shortcut-row"><span>範囲の開始 / 終了へ移動</span><kbd>Home / End</kbd></div>
+        <div class="shortcut-row"><span>現在位置を仮の開始点に設定</span><kbd>I</kbd></div>
+        <div class="shortcut-row"><span>現在位置を仮の終了点に設定</span><kbd>O</kbd></div>
+        <div class="shortcut-row"><span>範囲を確定</span><kbd>Enter</kbd></div>
+        <div class="shortcut-row"><span>範囲編集をキャンセル</span><kbd>Esc</kbd></div>
+      </div>
+      <div>
+        <div class="shortcut-row"><span>動画の配置を選択</span><kbd>V</kbd></div>
+        <div class="shortcut-row"><span>タイトルの配置を選択</span><kbd>T</kbd></div>
+        <div class="shortcut-row"><span>選択対象を微調整</span><kbd>Ctrl + 矢印</kbd></div>
+        <div class="shortcut-row"><span>選択対象を大きく移動</span><kbd>Ctrl + Shift + 矢印</kbd></div>
+        <div class="shortcut-row"><span>元に戻す / やり直す</span><kbd>Ctrl + Z / Y</kbd></div>
+        <div class="shortcut-row"><span>この一覧を表示</span><kbd>?</kbd></div>
+      </div>
+    </div>
+    <p class="hint" style="margin:12px 0 0">入力欄・数値欄・選択メニューを操作中は、編集用ショートカットは無効になります。</p>
+  </div>
+</dialog>
+<video id="sourceVideo" class="hidden-video" playsinline preload="auto"></video>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('preview');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const video = $('sourceVideo');
+  const fileInput = $('videoFile');
+  const titleInput = $('titleText');
+  const blurInput = $('blurAmount');
+  const scaleInput = $('videoScale');
+  const videoGuide = $('videoGuide');
+  const titleGuide = $('titleGuide');
+  const editModeInput = $('editMode');
+  const titleXInput = $('titleX');
+  const titleYInput = $('titleY');
+  const videoXInput = $('videoX');
+  const videoYInput = $('videoY');
+  const shadeInput = $('backgroundShade');
+  const sizeInput = $('titleSize');
+  const colorInput = $('titleColor');
+  const plateInput = $('titlePlate');
+  const fadeOutEnabledInput = $('fadeOutEnabled');
+  const fadeOutDurationInput = $('fadeOutDuration');
+  const resolutionInput = $('outputResolution');
+  const qualityInput = $('qualityPreset');
+  const status = $('status');
+  const playButton = $('playPause');
+  const startButton = $('startExport');
+  const stopButton = $('stopExport');
+  const progress = $('exportProgress');
+  const trimStartInput = $('trimStart');
+  const trimEndInput = $('trimEnd');
+  const trimStartLabel = $('trimStartLabel');
+  const trimEndLabel = $('trimEndLabel');
+  const trimSummary = $('trimSummary');
+  const timelineSeek = $('timelineSeek');
+  const timelineCurrent = $('timelineCurrent');
+  const timelineDuration = $('timelineDuration');
+  const timelineSetStart = $('timelineSetStart');
+  const timelineSetEnd = $('timelineSetEnd');
+  const timelineToStart = $('timelineToStart');
+  const timelineBack5 = $('timelineBack5');
+  const timelineStop = $('timelineStop');
+  const timelineForward5 = $('timelineForward5');
+  const timelineToEnd = $('timelineToEnd');
+
+  const previewShell = document.querySelector('.preview-shell');
+
+  // Category tabs keep the existing editing controls intact while reducing panel scrolling.
+  const editorTabTitles = {
+    trim: '素材・トリミング', title: 'タイトル設定', video: '映像配置',
+    background: '背景設定', export: '高画質書き出し'
+  };
+  function activateEditorTab(name) {
+    document.querySelectorAll('[data-editor-tab]').forEach(button => {
+      const active = button.dataset.editorTab === name;
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+      button.tabIndex = active ? 0 : -1;
+    });
+    document.querySelectorAll('[data-editor-panel]').forEach(panel => {
+      panel.classList.toggle('active', panel.dataset.editorPanel === name);
+    });
+    $('editorPanelTitle').textContent = editorTabTitles[name] || '編集設定';
+  }
+  document.querySelectorAll('[data-editor-tab]').forEach(button => {
+    button.addEventListener('click', () => activateEditorTab(button.dataset.editorTab));
+  });
+
+  // Add exact numeric entry next to frequently adjusted sliders.
+  const numericRangeIds = ['titleSize','titleX','titleY','blurAmount','fadeOutDuration','videoScale','videoX','videoY','backgroundShade'];
+  numericRangeIds.forEach(id => {
+    const range = $(id);
+    if (!range || range.dataset.numericReady) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'range-with-number';
+    range.parentNode.insertBefore(wrap, range);
+    wrap.appendChild(range);
+    const number = document.createElement('input');
+    number.type = 'number';
+    number.className = 'range-number';
+    number.setAttribute('aria-label', `${id} 数値入力`);
+    number.min = range.min;
+    number.max = range.max;
+    number.step = range.step || '1';
+    number.value = range.value;
+    number._pairedRange = range;
+    range._pairedNumber = number;
+    wrap.appendChild(number);
+    range.dataset.numericReady = 'true';
+    range.addEventListener('input', () => {
+      if (document.activeElement !== number) number.value = range.value;
+    });
+    number.addEventListener('input', () => {
+      const min = Number(number.min), max = Number(number.max);
+      let value = Number(number.value);
+      if (!Number.isFinite(value)) return;
+      value = clamp(value, min, max);
+      range.value = String(value);
+      range.dispatchEvent(new Event('input', {bubbles:true}));
+    });
+    number.addEventListener('change', () => {
+      const min = Number(number.min), max = Number(number.max);
+      let value = Number(number.value);
+      if (!Number.isFinite(value)) value = Number(range.value);
+      value = clamp(value, min, max);
+      number.value = String(value);
+      range.value = String(value);
+      range.dispatchEvent(new Event('input', {bubbles:true}));
+      range.dispatchEvent(new Event('change', {bubbles:true}));
+    });
+  });
+
+  // Undo/redo snapshots cover editable settings, but never alter the loaded source file.
+  const historyIds = [
+    'titleText','titleSize','titleColor','titleX','titleY','titlePlate',
+    'blurAmount','videoScale','videoX','videoY','backgroundShade',
+    'trimStart','trimEnd','fadeOutEnabled','fadeOutDuration','outputResolution','qualityPreset'
+  ];
+  let editorHistory = [];
+  let historyIndex = -1;
+  function captureEditorState() {
+    const state = {};
+    historyIds.forEach(id => {
+      const el = $(id);
+      if (el) state[id] = el.type === 'checkbox' ? el.checked : el.value;
+    });
+    return state;
+  }
+  function sameEditorState(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  function updateHistoryButtons() {
+    const undo = $('undoButton'), redo = $('redoButton');
+    if (undo) undo.disabled = historyIndex <= 0 || ffmpegExporting || trimEditMode;
+    if (redo) redo.disabled = historyIndex < 0 || historyIndex >= editorHistory.length - 1 || ffmpegExporting || trimEditMode;
+  }
+  function resetEditorHistory() {
+    editorHistory = [captureEditorState()];
+    historyIndex = 0;
+    updateHistoryButtons();
+  }
+  function commitEditorHistory() {
+    const next = captureEditorState();
+    const current = editorHistory[historyIndex];
+    if (current && sameEditorState(current, next)) return;
+    editorHistory = editorHistory.slice(0, historyIndex + 1);
+    editorHistory.push(next);
+    if (editorHistory.length > 100) editorHistory.shift();
+    historyIndex = editorHistory.length - 1;
+    updateHistoryButtons();
+  }
+  function applyEditorState(state) {
+    if (!state) return;
+    trimEditMode = false;
+    trimDraftRange = null;
+    historyIds.forEach(id => {
+      const el = $(id);
+      if (!el || !(id in state)) return;
+      if (el.type === 'checkbox') el.checked = Boolean(state[id]);
+      else el.value = String(state[id]);
+      if (el._pairedNumber) el._pairedNumber.value = el.value;
+    });
+    normalizeTrimRange();
+    updateTrimEditUI();
+    updateLabels();
+    setCanvasResolution();
+    updateTimelineUI();
+    if (sourceFile) {
+      const range = getTrimRange();
+      const current = getMediaCurrentTime();
+      if (current < range.start || current > range.end) {
+        seekToTime(clamp(current, range.start, range.end)).catch(() => {});
+      }
+    }
+    drawFrameAndCapture();
+  }
+  function undoEditorChange() {
+    if (trimEditMode) { setStatus('範囲編集中です。先に確定またはキャンセルしてください。'); return; }
+    if (historyIndex <= 0) return;
+    historyIndex--;
+    applyEditorState(editorHistory[historyIndex]);
+    updateHistoryButtons();
+    setStatus('直前の編集を元に戻しました。');
+  }
+  function redoEditorChange() {
+    if (trimEditMode) { setStatus('範囲編集中です。先に確定またはキャンセルしてください。'); return; }
+    if (historyIndex >= editorHistory.length - 1) return;
+    historyIndex++;
+    applyEditorState(editorHistory[historyIndex]);
+    updateHistoryButtons();
+    setStatus('編集をやり直しました。');
+  }
+  $('undoButton').addEventListener('click', undoEditorChange);
+  $('redoButton').addEventListener('click', redoEditorChange);
+
+
+  const AUDIO_BITRATE = 256000;
+  let objectUrl = null;
+  let sourceFile = null;
+  let mediaReady = false;
+  let sourceDuration = 0;
+  let sourceWidth = 0;
+  let sourceHeight = 0;
+  let sourceHasAudio = false;
+  let sourceFrameRate = 30;
+  let sourceContainerMime = '';
+  let sourceVideoCodec = '';
+  let sourceVideoCodecParameters = '';
+  let sourceVideoInternalCodecId = '';
+  let sourceAudioCodec = '';
+  let sourceAudioCodecParameters = '';
+  let sourceAudioInternalCodecId = '';
+  let sourceAudioSampleRate = 0;
+  let sourceAudioChannels = 0;
+  let sourceVideoCanDecode = null;
+  let sourceAudioCanDecode = null;
+  let mediabunnyInspectionError = '';
+  let ffmpegDiagnosticsBusy = false;
+  let ffmpegDiagnosticResult = null;
+  let ffmpegLogLines = [];
+  let ffmpegDownloadProgressLabel = '';
+  let ffmpegExportSavePickerBusy = false;
+  let nativePlaybackAvailable = false;
+  let manualPlaybackTime = 0;
+  let manualPlaybackActive = false;
+  let manualPlaybackGeneration = 0;
+  let mediaLoadGeneration = 0;
+  let mediabunnyApi = null;
+  let mediabunnyApiPromise = null;
+  let mediabunnyLoadError = null;
+  let mediabunnyInput = null;
+  let pendingMediabunnyInput = null;
+  let mediaInspectionComplete = false;
+  let mediabunnyRenderPromise = null;
+  let mediabunnyPendingRender = null;
+  let manualPlaybackIterator = null;
+  let mediabunnyVideoTrack = null;
+  let mediabunnyAudioTrack = null;
+  let mediabunnyCanvasSink = null;
+  let mediabunnyCurrentCanvas = null;
+  let mediabunnyStartTimestamp = 0;
+  let mediabunnyFrameIterator = null;
+  let mediabunnyNextFrame = null;
+  let mediabunnyNextPromise = null;
+  let mediabunnyFrameGeneration = 0;
+  let previewRafId = 0;
+  let videoFrameCallbackId = null;
+  let ffmpegEngine = null;
+  let ffmpegPendingEngine = null;
+  let ffmpegLoadingPromise = null;
+  let ffmpegLoaded = false;
+  let ffmpegExporting = false;
+  let ffmpegCancelRequested = false;
+  let ffmpegLoadAbortController = null;
+  let ffmpegCancelPromise = null;
+  let ffmpegCancelResolve = null;
+  let ffmpegCoreBlobURL = null;
+  let ffmpegWasmBlobURL = null;
+  let ffmpegWorkerBlobURL = null;
+  let ffmpegLastLogTime = 0;
+  let exportDuration = 0;
+  let trimEndHandling = false;
+  // The committed range controls ordinary playback/export. Draft values are
+  // editable without changing the active playback boundary until confirmed.
+  let trimEditMode = false;
+  let committedTrimRange = null;
+  let trimDraftRange = null;
+  let renderRequestId = 0;
+  let resolutionManuallyChanged = false;
+  let timelinePointerActive = false;
+  let timelineWasPlaying = false;
+
+  const backgroundCanvas = document.createElement('canvas');
+  const backgroundCtx = backgroundCanvas.getContext('2d', { alpha: false });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  backgroundCtx.imageSmoothingEnabled = true;
+  backgroundCtx.imageSmoothingQuality = 'high';
+
+  function setStatus(message) { status.textContent = message; }
+  function formatTime(seconds) {
+    if (!Number.isFinite(seconds)) return '0:00';
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  }
+  function formatTimePrecise(seconds) {
+    if (!Number.isFinite(seconds)) return '0:00.00';
+    const m = Math.floor(seconds / 60);
+    const s = (seconds - m * 60).toFixed(2).padStart(5, '0');
+    return `${m}:${s}`;
+  }
+  function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+  function getMediaDuration() {
+    return Number.isFinite(sourceDuration) && sourceDuration > 0
+      ? sourceDuration
+      : (Number.isFinite(video.duration) ? video.duration : 0);
+  }
+  function getMediaCurrentTime() {
+    return nativePlaybackAvailable ? (Number(video.currentTime) || 0) : manualPlaybackTime;
+  }
+  function isMediaPlaying() {
+    return nativePlaybackAvailable ? !video.paused : manualPlaybackActive;
+  }
+  function getPreviewSource() {
+    // Avoid decoding every frame twice. Use the browser's real-time video path
+    // when it can play the file; use MediaBunny CanvasSink when native decode fails.
+    if (nativePlaybackAvailable && video.readyState >= 2 && video.videoWidth > 0) return video;
+    return mediabunnyCurrentCanvas || null;
+  }
+  function canPreviewMedia() {
+    return !!((nativePlaybackAvailable && video.readyState >= 2) || (mediabunnyCanvasSink && mediabunnyCurrentCanvas));
+  }
+  function getPreviewWidth() { return sourceWidth || video.videoWidth || 0; }
+  function getPreviewHeight() { return sourceHeight || video.videoHeight || 0; }
+  function isMediaBusy() { return ffmpegExporting; }
+  function getTrimRange() {
+    const duration = getMediaDuration();
+    if (committedTrimRange) {
+      const start = clamp(Number(committedTrimRange.start) || 0, 0, duration);
+      const end = clamp(Number(committedTrimRange.end), start, duration);
+      return { start, end, duration };
+    }
+    const start = clamp(Number(trimStartInput.value) || 0, 0, duration);
+    const rawEnd = Number(trimEndInput.value);
+    const end = clamp(Number.isFinite(rawEnd) && trimEndInput.value !== '' ? rawEnd : duration, start, duration);
+    return { start, end, duration };
+  }
+  function getDisplayedTrimRange() {
+    const duration = getMediaDuration();
+    if (trimEditMode && trimDraftRange) {
+      return {
+        start: clamp(Number(trimDraftRange.start) || 0, 0, duration),
+        end: clamp(Number(trimDraftRange.end), 0, duration),
+        duration
+      };
+    }
+    return getTrimRange();
+  }
+  function getPlaybackRange() {
+    const duration = getMediaDuration();
+    return trimEditMode ? { start: 0, end: duration, duration } : getTrimRange();
+  }
+  function getEffectiveFadeDuration(range = getTrimRange()) {
+    if (!fadeOutEnabledInput.checked) return 0;
+    const requested = Number(fadeOutDurationInput.value) || 2;
+    return clamp(requested, 0, Math.max(0, range.end - range.start));
+  }
+  function getFadeOutProgress() {
+    if (!sourceFile || !fadeOutEnabledInput.checked || trimEditMode) return 0;
+    const range = getTrimRange();
+    const fadeDuration = getEffectiveFadeDuration(range);
+    if (!(fadeDuration > 0)) return 0;
+    const fadeStart = range.end - fadeDuration;
+    return clamp((getMediaCurrentTime() - fadeStart) / fadeDuration, 0, 1);
+  }
+  function updatePreviewAudioFade() {
+    // The native media element remains the preview audio clock when the browser can decode it.
+    // In the Mediabunny-only fallback, the preview is silent; exported audio is processed by FFmpeg.
+    if (!nativePlaybackAvailable) return;
+    try { video.volume = 1 - getFadeOutProgress(); } catch (_) {}
+  }
+  function normalizeTrimRange(changed = '') {
+    const duration = getMediaDuration();
+    let start = clamp(Number(trimStartInput.value) || 0, 0, duration);
+    let end = clamp(trimEndInput.value === '' ? duration : Number(trimEndInput.value), 0, duration);
+    if (!Number.isFinite(end)) end = duration;
+    const minimumSpan = Math.min(0.01, duration);
+    if (end <= start) {
+      if (changed === 'start') {
+        if (start + minimumSpan <= duration) end = start + minimumSpan;
+        else { end = duration; start = Math.max(0, duration - minimumSpan); }
+      } else if (changed === 'end') {
+        if (end - minimumSpan >= 0) start = end - minimumSpan;
+        else { start = 0; end = Math.min(duration, minimumSpan); }
+      } else if (start + minimumSpan <= duration) {
+        end = start + minimumSpan;
+      } else {
+        end = duration;
+        start = Math.max(0, duration - minimumSpan);
+      }
+    }
+    start = clamp(start, 0, duration);
+    end = clamp(end, start, duration);
+    trimStartInput.value = start.toFixed(2);
+    trimEndInput.value = end.toFixed(2);
+    trimStartInput.max = String(duration);
+    trimEndInput.max = String(duration);
+    const range = { start, end, duration };
+    if (trimEditMode) trimDraftRange = { start, end };
+    else committedTrimRange = { start, end };
+    renderTrimRangeDisplay(range);
+    return range;
+  }
+  function renderTrimRangeDisplay(range = getDisplayedTrimRange()) {
+    const normalizedStart = Number(range.start).toFixed(2);
+    const normalizedEnd = Number(range.end).toFixed(2);
+    if (trimStartInput.value !== normalizedStart) trimStartInput.value = normalizedStart;
+    if (trimEndInput.value !== normalizedEnd) trimEndInput.value = normalizedEnd;
+    trimStartInput.max = String(range.duration);
+    trimEndInput.max = String(range.duration);
+    trimStartLabel.textContent = formatTimePrecise(range.start);
+    trimEndLabel.textContent = formatTimePrecise(range.end);
+    const prefix = trimEditMode ? '仮の選択範囲' : '選択範囲';
+    const suffix = trimEditMode ? '（未確定。Enterまたは「範囲を確定」で適用）' : '';
+    trimSummary.textContent = `${prefix}：${formatTimePrecise(range.start)} ～ ${formatTimePrecise(range.end)} ／ 書き出し時間 ${formatTimePrecise(Math.max(0, range.end - range.start))}（元動画 ${formatTimePrecise(range.duration)}）${suffix}`;
+    updateTimelineRangeStyle(range.start, range.end, range.duration);
+    updateTrimEditUI();
+  }
+  function updateTrimEditUI() {
+    const begin = $('beginTrimEdit');
+    const apply = $('applyTrimEdit');
+    const cancel = $('cancelTrimEdit');
+    const badge = $('trimEditBadge');
+    const statusText = $('trimEditStatus');
+    const toolbar = $('trimEditToolbar');
+    const note = $('trimEditNote');
+    const hasMedia = !!sourceFile && getMediaDuration() > 0;
+    const busy = ffmpegExporting || ffmpegDiagnosticsBusy;
+    if (begin) { begin.hidden = trimEditMode; begin.disabled = !hasMedia || busy; }
+    if (apply) { apply.hidden = !trimEditMode; apply.disabled = !hasMedia || busy; }
+    if (cancel) { cancel.hidden = !trimEditMode; cancel.disabled = !hasMedia || busy; }
+    if (badge) badge.hidden = !trimEditMode;
+    if (statusText) statusText.textContent = trimEditMode
+      ? '編集中：動画全体を再生できます。I / Oで仮の開始・終了点を設定してください。'
+      : '確定済みの範囲内を再生・書き出しします。';
+    if (toolbar) toolbar.dataset.editing = trimEditMode ? 'true' : 'false';
+    if (note) {
+      note.dataset.editing = trimEditMode ? 'true' : 'false';
+      note.textContent = trimEditMode
+        ? '範囲編集中です。以前の範囲による自動停止は一時解除されています。新しい範囲を確定するまで書き出しには反映されません。'
+        : '開始・終了点を変更すると範囲編集モードに入り、確定するまで動画全体を自由に再生できます。';
+    }
+    if (startButton) startButton.disabled = ffmpegExporting || ffmpegDiagnosticsBusy || ffmpegExportSavePickerBusy || !mediaReady || trimEditMode;
+    updateHistoryButtons();
+  }
+  function beginTrimEditMode() {
+    if (trimEditMode || !sourceFile || !mediaReady || ffmpegExporting || ffmpegDiagnosticsBusy) return;
+    const wasPlaying = isMediaPlaying();
+    const applied = getTrimRange();
+    trimDraftRange = { start: applied.start, end: applied.end };
+    trimEditMode = true;
+    renderTrimRangeDisplay({ ...trimDraftRange, duration: applied.duration });
+    updateTimelineUI();
+    // Mediabunny's iterator is bounded by its original end timestamp. Restart
+    // it when switching to whole-file review so it does not stop at the old out-point.
+    if (!nativePlaybackAvailable && wasPlaying) {
+      pauseCurrentPlayback();
+      Promise.resolve().then(() => startManualPlayback()).catch(error => setStatus('全編プレビューを開始できませんでした: ' + (error?.message || error)));
+    }
+    setStatus('範囲編集モードです。動画全体を再生しながら開始点・終了点を設定できます。既存の範囲はまだ変更されていません。');
+  }
+  async function finishTrimEditMode(applyChanges) {
+    if (!trimEditMode || !trimDraftRange) return;
+    const wasPlaying = isMediaPlaying();
+    const duration = getMediaDuration();
+    let nextRange;
+    if (applyChanges) {
+      // Normalize the draft once more before committing it.
+      let start = clamp(Number(trimStartInput.value) || 0, 0, duration);
+      let end = clamp(trimEndInput.value === '' ? duration : Number(trimEndInput.value), 0, duration);
+      const minimumSpan = Math.min(0.01, duration);
+      if (!Number.isFinite(end)) end = duration;
+      if (end <= start) {
+        if (start + minimumSpan <= duration) end = start + minimumSpan;
+        else {
+          end = duration;
+          start = Math.max(0, end - minimumSpan);
+        }
+      }
+      nextRange = { start, end, duration };
+    } else {
+      nextRange = { ...getTrimRange(), duration };
+    }
+
+    trimEditMode = false;
+    trimDraftRange = null;
+    committedTrimRange = { start: nextRange.start, end: nextRange.end };
+    renderTrimRangeDisplay(nextRange);
+
+    const current = clamp(getMediaCurrentTime(), 0, duration);
+    const inside = current >= nextRange.start - 0.015 && current < nextRange.end - 0.015;
+    let target = current;
+    if (!inside) target = current < nextRange.start ? nextRange.start : nextRange.end;
+
+    // The manual Mediabunny iterator was created with the old end boundary.
+    // Restart it after committing/cancelling so it observes the new range.
+    const mustPause = wasPlaying && (!inside || !nativePlaybackAvailable);
+    if (mustPause) pauseCurrentPlayback();
+    if (!inside) {
+      try { await seekToTime(target); }
+      catch (error) { setStatus('新しい範囲に再生位置を合わせられませんでした: ' + (error?.message || error)); }
+    }
+    if (!nativePlaybackAvailable && wasPlaying && inside) {
+      try { await startManualPlayback(); }
+      catch (error) { setStatus('範囲適用後に再生を再開できませんでした: ' + (error?.message || error)); }
+    }
+
+    updateTimelineUI();
+    drawFrameAndCapture();
+    if (applyChanges) {
+      commitEditorHistory();
+      setStatus(`再生範囲を確定しました：${formatTimePrecise(nextRange.start)} ～ ${formatTimePrecise(nextRange.end)}。`);
+    } else {
+      setStatus('範囲変更をキャンセルし、確定済みの範囲に戻しました。');
+    }
+  }
+  function updateTimelineRangeStyle(startValue, endValue, durationValue) {
+    const duration = Number.isFinite(durationValue) ? durationValue : getMediaDuration();
+    if (!(duration > 0)) {
+      timelineSeek.style.setProperty('--timeline-gradient', 'linear-gradient(90deg, #343946, #343946)');
+      return;
+    }
+    const start = clamp(Number.isFinite(startValue) ? startValue : (Number(trimStartInput.value) || 0), 0, duration);
+    const end = clamp(Number.isFinite(endValue) ? endValue : (Number(trimEndInput.value) || duration), 0, duration);
+    if (!trimEditMode || !committedTrimRange || !trimDraftRange) {
+      const a = (Math.min(start, end) / duration * 100).toFixed(3);
+      const b = (Math.max(start, end) / duration * 100).toFixed(3);
+      timelineSeek.style.setProperty('--timeline-gradient', `linear-gradient(90deg, #343946 0%, #343946 ${a}%, #687cf5 ${a}%, #687cf5 ${b}%, #343946 ${b}%, #343946 100%)`);
+      return;
+    }
+    // During editing, show the committed selection in blue and the draft
+    // selection in amber. The draft overlays the committed interval.
+    const cStart = clamp(committedTrimRange.start, 0, duration);
+    const cEnd = clamp(committedTrimRange.end, 0, duration);
+    const dStart = clamp(trimDraftRange.start, 0, duration);
+    const dEnd = clamp(trimDraftRange.end, 0, duration);
+    const cuts = [...new Set([0, duration, cStart, cEnd, dStart, dEnd])].sort((a,b)=>a-b);
+    const stops = [];
+    for (let i=0;i<cuts.length-1;i++) {
+      const a=cuts[i], b=cuts[i+1], mid=(a+b)/2;
+      const inDraft = mid >= dStart && mid <= dEnd;
+      const inCommitted = mid >= cStart && mid <= cEnd;
+      const color = inDraft ? '#bd8435' : inCommitted ? '#5269c9' : '#343946';
+      stops.push(`${color} ${(a/duration*100).toFixed(3)}%`, `${color} ${(b/duration*100).toFixed(3)}%`);
+    }
+    timelineSeek.style.setProperty('--timeline-gradient', `linear-gradient(90deg, ${stops.join(', ')})`);
+  }
+  function updateTimelineUI() {
+    const duration = getMediaDuration();
+    const current = sourceFile ? clamp(getMediaCurrentTime(), 0, duration || Number.MAX_SAFE_INTEGER) : 0;
+    if (duration > 0) {
+      if (Number(timelineSeek.max) !== duration) timelineSeek.max = String(duration);
+      if (!timelinePointerActive) timelineSeek.value = String(current);
+    } else {
+      timelineSeek.max = '0';
+      timelineSeek.value = '0';
+    }
+    timelineCurrent.textContent = formatTimePrecise(current);
+    timelineDuration.textContent = formatTimePrecise(duration);
+    const trim = getDisplayedTrimRange();
+    updateTimelineRangeStyle(trim.start, trim.end, duration);
+    updatePreviewAudioFade();
+  }
+  function setTrimPointFromCurrent(which) {
+    if (!sourceFile) return;
+    if (!trimEditMode) beginTrimEditMode();
+    if (!trimEditMode) return;
+    const value = clamp(getMediaCurrentTime(), 0, getMediaDuration()).toFixed(2);
+    if (which === 'start') {
+      trimStartInput.value = value;
+      const range = normalizeTrimRange('start');
+      setStatus(`仮の開始点を ${formatTimePrecise(range.start)} に設定しました。再生は続けられます。`);
+    } else {
+      trimEndInput.value = value;
+      const range = normalizeTrimRange('end');
+      setStatus(`仮の終了点を ${formatTimePrecise(range.end)} に設定しました。再生は続けられます。`);
+    }
+    updateTimelineUI();
+  }
+  function formatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
+    const mb = bytes / 1024 / 1024;
+    return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
+  }
+  function safeBaseName(value) {
+    return (value.trim() || 'short-video').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60);
+  }
+  function updateLabels() {
+    $('blurValue').textContent = blurInput.value;
+    $('videoScaleValue').textContent = scaleInput.value + '%';
+    $('shadeValue').textContent = shadeInput.value + '%';
+    $('titleSizeValue').textContent = sizeInput.value + ' px';
+    $('fadeOutDurationValue').textContent = Number(fadeOutDurationInput.value).toFixed(1) + ' 秒';
+    fadeOutDurationInput.disabled = !fadeOutEnabledInput.checked;
+    $('fadeOutControls').style.opacity = fadeOutEnabledInput.checked ? '1' : '.48';
+    $('titleXValue').textContent = Number(titleXInput.value).toFixed(1).replace(/\.0$/, '') + '%';
+    $('titleYValue').textContent = Number(titleYInput.value).toFixed(1).replace(/\.0$/, '') + '%';
+    $('videoXValue').textContent = Number(videoXInput.value).toFixed(1).replace(/\.0$/, '') + '%';
+    $('videoYValue').textContent = Number(videoYInput.value).toFixed(1).replace(/\.0$/, '') + '%';
+    document.querySelectorAll('.range-number').forEach(number => {
+      if (number !== document.activeElement && number._pairedRange) number.value = number._pairedRange.value;
+    });
+  }
+  function getOutputDimensions() {
+    // Export is ALWAYS portrait 9:16 for Shorts, regardless of input orientation.
+    // The complete source frame is fitted inside this canvas by getMainVideoRect();
+    // the uncovered area is filled with the blurred, cover-scaled background.
+    const shortSide = Number(resolutionInput.value) || 1080;
+    return { width: shortSide, height: Math.round(shortSide * 16 / 9) };
+  }
+  function updatePreviewShellSize(width, height) {
+    const aspect = width / height;
+    const maxHeight = Math.max(220, window.innerHeight - (window.innerWidth > 800 ? 330 : 230));
+    const maxWidth = aspect >= 1 ? 700 : 430;
+    const availableWidth = previewShell.parentElement.clientWidth || maxWidth;
+    const displayWidth = Math.max(150, Math.min(maxWidth, availableWidth, maxHeight * aspect));
+    previewShell.style.width = `${displayWidth}px`;
+    previewShell.style.aspectRatio = `${width} / ${height}`;
+    previewShell.style.maxHeight = 'none';
+  }
+  function setCanvasResolution() {
+    const { width, height } = getOutputDimensions();
+    // The editor preview is intentionally capped at 540x960. FFmpeg renders
+    // at the selected output dimensions, so a 4K export must not allocate a
+    // 4K interactive canvas or repeatedly blur a 4K background while editing.
+    const previewWidth = 540;
+    const previewHeight = 960;
+    if (canvas.width !== previewWidth || canvas.height !== previewHeight) {
+      canvas.width = previewWidth;
+      canvas.height = previewHeight;
+    }
+    const bgWidth = Math.max(1, Math.round(previewWidth / 2));
+    const bgHeight = Math.max(1, Math.round(previewHeight / 2));
+    if (backgroundCanvas.width !== bgWidth || backgroundCanvas.height !== bgHeight) {
+      backgroundCanvas.width = bgWidth;
+      backgroundCanvas.height = bgHeight;
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    backgroundCtx.imageSmoothingEnabled = true;
+    backgroundCtx.imageSmoothingQuality = 'high';
+    $('outputDimensions').textContent = `${width} × ${height}`;
+    $('previewLabel').textContent = `ショート動画プレビュー（9:16）${video.videoWidth && video.videoHeight ? ` ／ 入力 ${video.videoWidth}×${video.videoHeight}` : ''}`;
+    updatePreviewShellSize(width, height);
+    drawFrameAndCapture();
+  }
+  function getAutoResolution() {
+    const sourceShortSide = Math.min(getPreviewWidth() || 0, getPreviewHeight() || 0);
+    if (sourceShortSide >= 2000) return '2160';
+    if (sourceShortSide >= 1300) return '1440';
+    return '1080';
+  }
+  function getVideoBitrate() {
+
+    const width = Number(resolutionInput.value);
+    const multiplier = Number(qualityInput.value) || 1.5;
+    const base = width === 2160 ? 70000000 : width === 1440 ? 45000000 : 32000000;
+    return Math.round(base * multiplier);
+  }
+  function updateQualityEstimate() {
+    const bitrate = getVideoBitrate();
+    const total = bitrate + AUDIO_BITRATE;
+    const trim = getTrimRange();
+    const clipDuration = Math.max(0, trim.end - trim.start);
+    const estimate = clipDuration > 0 ? ` ／ 推定サイズ 約${formatBytes(total * clipDuration / 8)}` : '';
+    return `${(bitrate / 1000000).toFixed(0)} Mbps 映像 + 256 kbps 音声${estimate}`;
+  }
+  function roundRectPath(c, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + radius, y);
+    c.arcTo(x + w, y, x + w, y + h, radius);
+    c.arcTo(x + w, y + h, x, y + h, radius);
+    c.arcTo(x, y + h, x, y, radius);
+    c.arcTo(x, y, x + w, y, radius);
+    c.closePath();
+  }
+  function drawCoverFrame(c, source, x, y, w, h, overscan = 0) {
+    const sw = source.videoWidth || source.width;
+    const sh = source.videoHeight || source.height;
+    if (!sw || !sh) return;
+    const factor = Math.max(w / sw, h / sh);
+    const dw = sw * factor;
+    const dh = sh * factor;
+    c.drawImage(source, x + (w - dw) / 2 - overscan, y + (h - dh) / 2 - overscan,
+      dw + overscan * 2, dh + overscan * 2);
+  }
+  function getMainVideoRect(width = canvas.width, height = canvas.height) {
+    const W = width;
+    const H = height;
+    const sw = getPreviewWidth() || W;
+    const sh = getPreviewHeight() || H;
+    const fit = Math.min(W * 0.94 / sw, H * 0.94 / sh);
+    const drawW = sw * fit * (Number(scaleInput.value) / 100);
+    const drawH = sh * fit * (Number(scaleInput.value) / 100);
+    const baseX = (W - drawW) / 2;
+    const baseY = (H - drawH) / 2;
+    const maxX = Math.max(0, W - drawW);
+    const maxY = Math.max(0, H - drawH);
+    const place = (value, base, max) => {
+      const v = clamp(Number(value), 0, 100);
+      if (v <= 50) return max > 0 ? base * (v / 50) : 0;
+      return max > 0 ? base + (max - base) * ((v - 50) / 50) : 0;
+    };
+    return { x: place(videoXInput.value, baseX, maxX), y: place(videoYInput.value, baseY, maxY), w: drawW, h: drawH, baseX, baseY, maxX, maxY };
+  }
+  function percentForPosition(position, base, max) {
+    if (max <= 0) return 50;
+    const p = Math.max(0, Math.min(max, position));
+    if (p <= base) return base > 0 ? (p / base) * 50 : 0;
+    return max > base ? 50 + ((p - base) / (max - base)) * 50 : 100;
+  }
+  function wrapTitle(text, maxWidth, font, measureContext) {
+    measureContext.font = font;
+    const lines = [];
+    let line = '';
+    for (const char of text) {
+      const test = line + char;
+      if (line && measureContext.measureText(test).width > maxWidth) {
+        lines.push(line);
+        line = char;
+      } else line = test;
+    }
+    if (line) lines.push(line);
+    return lines.slice(0, 3);
+  }
+  function getTitleLayout(width = canvas.width, height = canvas.height) {
+    const title = titleInput.value.trim();
+    if (!title) return null;
+    const W = width;
+    const H = height;
+    const scale = Math.min(W, H) / 1080;
+    const fontSize = Number(sizeInput.value) * scale;
+    const font = `800 ${fontSize}px system-ui, -apple-system, "Noto Sans JP", sans-serif`;
+    const maxTextWidth = W * .86;
+    const lines = wrapTitle(title, maxTextWidth, font, ctx);
+    const lineHeight = fontSize * 1.24;
+    const totalHeight = lines.length * lineHeight;
+    const centerX = W * (Number(titleXInput.value) / 100);
+    const centerY = H * (Number(titleYInput.value) / 100);
+    ctx.font = font;
+    const measuredWidth = Math.min(maxTextWidth, Math.max(...lines.map(line => ctx.measureText(line).width)));
+    const padX = 34 * scale;
+    const padY = 22 * scale;
+    const boxW = plateInput.checked ? Math.min(W * .94, measuredWidth + padX * 2) : measuredWidth;
+    const boxH = plateInput.checked ? totalHeight + padY * 2 : totalHeight;
+    return { title, W, H, scale, fontSize, font, maxTextWidth, lines, lineHeight, totalHeight, centerX, centerY, measuredWidth, padX, padY, boxW, boxH };
+  }
+  function updatePositionGuides() {
+    const mode = editModeInput.value;
+    const videoReady = !!(getPreviewSource() && getPreviewWidth() > 0 && getPreviewHeight() > 0);
+    const showVideo = mode === 'video' && videoReady;
+    const titleLayout = getTitleLayout();
+    const showTitle = mode === 'title' && !!titleLayout;
+    videoGuide.style.display = showVideo ? 'block' : 'none';
+    titleGuide.style.display = showTitle ? 'block' : 'none';
+    if (showVideo) {
+      const rect = getMainVideoRect();
+      videoGuide.style.left = `${rect.x / canvas.width * 100}%`;
+      videoGuide.style.top = `${rect.y / canvas.height * 100}%`;
+      videoGuide.style.width = `${rect.w / canvas.width * 100}%`;
+      videoGuide.style.height = `${rect.h / canvas.height * 100}%`;
+    }
+    if (showTitle) {
+      const l = titleLayout;
+      titleGuide.style.left = `${(l.centerX - l.boxW / 2) / canvas.width * 100}%`;
+      titleGuide.style.top = `${(l.centerY - l.boxH / 2) / canvas.height * 100}%`;
+      titleGuide.style.width = `${l.boxW / canvas.width * 100}%`;
+      titleGuide.style.height = `${l.boxH / canvas.height * 100}%`;
+    }
+  }
+  function drawFrame() {
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.save();
+    ctx.filter = 'none';
+    ctx.fillStyle = '#090a0f';
+    ctx.fillRect(0, 0, W, H);
+
+    const previewSource = getPreviewSource();
+    if (previewSource && getPreviewWidth() > 0 && getPreviewHeight() > 0) {
+      const blur = Number(blurInput.value);
+      if (blur > 0) {
+        const bw = backgroundCanvas.width;
+        const bh = backgroundCanvas.height;
+        backgroundCtx.save();
+        backgroundCtx.filter = `blur(${blur / 2}px)`;
+        backgroundCtx.fillStyle = '#090a0f';
+        backgroundCtx.fillRect(0, 0, bw, bh);
+        drawCoverFrame(backgroundCtx, previewSource, 0, 0, bw, bh, blur * 1.25 + 4);
+        backgroundCtx.restore();
+        ctx.drawImage(backgroundCanvas, 0, 0, W, H);
+      } else {
+        ctx.save();
+        ctx.filter = 'none';
+        drawCoverFrame(ctx, previewSource, 0, 0, W, H, 0);
+        ctx.restore();
+      }
+
+      const shade = Number(shadeInput.value) / 100;
+      if (shade > 0) {
+        ctx.fillStyle = `rgba(0,0,0,${shade})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      // Keep the original frame geometry exactly; only scale and reposition the full frame.
+      const rect = getMainVideoRect();
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.42)';
+      ctx.shadowBlur = 28 * (Math.min(W, H) / 1080);
+      ctx.shadowOffsetY = 10 * (Math.min(W, H) / 1080);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(previewSource, rect.x, rect.y, rect.w, rect.h);
+      ctx.restore();
+    } else {
+      const gradient = ctx.createLinearGradient(0, 0, W, H);
+      gradient.addColorStop(0, '#252a3d');
+      gradient.addColorStop(1, '#11131c');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255,255,255,.75)';
+      ctx.font = `600 ${42 * (Math.min(W, H) / 1080)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      const placeholderText = sourceFile && mediaReady ? 'プレビュー非対応\nFFmpegで書き出し可能\n時間は数値で指定してください' : '動画を選択してください';
+      placeholderText.split('\n').forEach((line, i) => ctx.fillText(line, W / 2, H * .52 + i * 58 * (Math.min(W, H) / 1080)));
+    }
+
+    const titleLayout = getTitleLayout();
+    if (titleLayout) {
+      const l = titleLayout;
+      if (plateInput.checked) {
+        roundRectPath(ctx, l.centerX - l.boxW / 2, l.centerY - l.boxH / 2, l.boxW, l.boxH, 22 * l.scale);
+        ctx.fillStyle = 'rgba(0,0,0,.40)';
+        ctx.fill();
+      }
+      ctx.font = l.font;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = colorInput.value;
+      ctx.shadowColor = 'rgba(0,0,0,.62)';
+      ctx.shadowBlur = 10 * l.scale;
+      const firstY = l.centerY - l.totalHeight / 2 + l.fontSize * .82;
+      l.lines.forEach((line, i) => ctx.fillText(line, l.centerX, firstY + i * l.lineHeight, l.maxTextWidth));
+    }
+
+    // Fade the entire composed frame (background, video, and title) to black at the trim end.
+    const fadeAlpha = getFadeOutProgress();
+    if (fadeAlpha > 0) {
+      ctx.save();
+      ctx.globalAlpha = fadeAlpha;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function drawFrameAndCapture() {
+    drawFrame();
+    updatePositionGuides();
+    updateTimelineUI();
+  }
+
+  function pumpMediabunnyRenderQueue() {
+    if (mediabunnyRenderPromise) return mediabunnyRenderPromise;
+    mediabunnyRenderPromise = (async () => {
+      while (mediabunnyPendingRender) {
+        const task = mediabunnyPendingRender;
+        mediabunnyPendingRender = null;
+        const sink = mediabunnyCanvasSink;
+        if (!sink) continue;
+        try {
+          const wrapped = await sink.getCanvas(mediabunnyStartTimestamp + Math.max(0, task.time));
+          // Scrubbing can enqueue many positions. Only paint the newest result;
+          // never let an older, slow decode overwrite the latest requested frame.
+          if (task.generation !== mediaLoadGeneration || task.id !== renderRequestId || sink !== mediabunnyCanvasSink || nativePlaybackAvailable) continue;
+          if (wrapped?.canvas) mediabunnyCurrentCanvas = wrapped.canvas;
+          drawFrameAndCapture();
+        } catch (error) {
+          if (task.generation === mediaLoadGeneration && task.id === renderRequestId) {
+            setStatus('指定位置のフレームを取得できませんでした: ' + (error?.message || error));
+          }
+        }
+      }
+    })().finally(() => {
+      mediabunnyRenderPromise = null;
+      if (mediabunnyPendingRender) pumpMediabunnyRenderQueue();
+    });
+    return mediabunnyRenderPromise;
+  }
+  function renderMediabunnyAt(timeSeconds) {
+    const id = ++renderRequestId;
+    if (nativePlaybackAvailable && video.readyState >= 2) {
+      mediabunnyPendingRender = null;
+      drawFrameAndCapture();
+      return Promise.resolve();
+    }
+    if (!mediabunnyCanvasSink) {
+      drawFrameAndCapture();
+      return Promise.resolve();
+    }
+    mediabunnyPendingRender = {
+      id,
+      generation: mediaLoadGeneration,
+      time: clamp(Number(timeSeconds) || 0, 0, getMediaDuration())
+    };
+    return pumpMediabunnyRenderQueue();
+  }
+  function startRafPreviewLoop() {
+    if (previewRafId || video.paused || !nativePlaybackAvailable) return;
+    const tick = () => {
+      drawFrameAndCapture();
+      if (!video.paused && !video.ended) previewRafId = requestAnimationFrame(tick);
+      else previewRafId = 0;
+    };
+    previewRafId = requestAnimationFrame(tick);
+  }
+  function onVideoFrame() {
+    videoFrameCallbackId = null;
+    drawFrameAndCapture();
+    if (!video.paused && !video.ended && typeof video.requestVideoFrameCallback === 'function') {
+      videoFrameCallbackId = video.requestVideoFrameCallback(onVideoFrame);
+    }
+  }
+  function startFrameLoop() {
+    if (!nativePlaybackAvailable) return;
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      if (videoFrameCallbackId === null) videoFrameCallbackId = video.requestVideoFrameCallback(onVideoFrame);
+    } else {
+      startRafPreviewLoop();
+    }
+  }
+  function stopFrameLoop() {
+    if (previewRafId) cancelAnimationFrame(previewRafId);
+    previewRafId = 0;
+    if (videoFrameCallbackId !== null && typeof video.cancelVideoFrameCallback === 'function') {
+      try { video.cancelVideoFrameCallback(videoFrameCallbackId); } catch (_) {}
+    }
+    videoFrameCallbackId = null;
+    drawFrameAndCapture();
+  }
+  function pauseCurrentPlayback() {
+    if (nativePlaybackAvailable) {
+      video.pause();
+    } else {
+      manualPlaybackActive = false;
+      manualPlaybackGeneration++;
+      const iterator = manualPlaybackIterator;
+      manualPlaybackIterator = null;
+      if (iterator && typeof iterator.return === 'function') Promise.resolve(iterator.return()).catch(() => {});
+      playButton.textContent = '▶ 再生';
+      playButton.setAttribute('aria-label', '再生');
+      drawFrameAndCapture();
+    }
+  }
+  async function startManualPlayback() {
+    if (!mediabunnyCanvasSink || !mediaReady) {
+      setStatus('この形式ではプレビュー用デコーダーを利用できません。FFmpeg書き出しは利用可能です。');
+      return;
+    }
+    if (manualPlaybackActive) return;
+    const range = getPlaybackRange();
+    if (range.end <= range.start) return;
+    if (manualPlaybackTime < range.start || manualPlaybackTime >= range.end - 0.015) manualPlaybackTime = range.start;
+
+    manualPlaybackActive = true;
+    const generation = ++manualPlaybackGeneration;
+    const mediaStart = manualPlaybackTime;
+    const wallStart = performance.now();
+    const iterator = mediabunnyCanvasSink.canvases(
+      mediabunnyStartTimestamp + mediaStart,
+      mediabunnyStartTimestamp + range.end
+    );
+    manualPlaybackIterator = iterator;
+    playButton.textContent = '❚❚ 一時停止';
+    playButton.setAttribute('aria-label', '一時停止');
+    setStatus('Mediabunnyプレビューモードです。音声プレビューは無効です。映像デコードが遅れた場合は、再生時刻を維持するため古いフレームを間引きます。');
+
+    try {
+      while (manualPlaybackActive && generation === manualPlaybackGeneration) {
+        const next = await iterator.next();
+        if (!manualPlaybackActive || generation !== manualPlaybackGeneration) break;
+        if (next.done) break;
+        const wrapped = next.value;
+        const frameTime = Math.max(mediaStart, wrapped.timestamp - mediabunnyStartTimestamp);
+        const elapsedMediaTime = mediaStart + (performance.now() - wallStart) / 1000;
+        const frameTolerance = Math.max(0.045, 2 / Math.max(1, sourceFrameRate || 30));
+
+        // If decoding has fallen behind, discard stale frames instead of making
+        // the playback progressively slower than real time.
+        if (frameTime < elapsedMediaTime - frameTolerance) continue;
+
+        const targetWallTime = wallStart + (frameTime - mediaStart) * 1000;
+        const waitMs = targetWallTime - performance.now();
+        if (waitMs > 1) await new Promise(resolve => setTimeout(resolve, waitMs));
+        if (!manualPlaybackActive || generation !== manualPlaybackGeneration) break;
+
+        const actualMediaTime = mediaStart + (performance.now() - wallStart) / 1000;
+        if (frameTime < actualMediaTime - frameTolerance) continue;
+        manualPlaybackTime = Math.min(frameTime, range.end);
+        mediabunnyCurrentCanvas = wrapped.canvas;
+        drawFrameAndCapture();
+        if (manualPlaybackTime >= range.end - 0.02) break;
+      }
+      if (generation === manualPlaybackGeneration && manualPlaybackActive) {
+        manualPlaybackTime = range.end;
+      }
+    } catch (error) {
+      if (generation === manualPlaybackGeneration) setStatus('Mediabunnyプレビューを停止しました: ' + (error?.message || error));
+    } finally {
+      if (manualPlaybackIterator === iterator) manualPlaybackIterator = null;
+      if (typeof iterator.return === 'function') Promise.resolve(iterator.return()).catch(() => {});
+      if (generation === manualPlaybackGeneration) {
+        manualPlaybackActive = false;
+        playButton.textContent = '▶ 再生';
+        playButton.setAttribute('aria-label', '再生');
+        if (manualPlaybackTime >= range.end - 0.02) manualPlaybackTime = range.end;
+        drawFrameAndCapture();
+      }
+    }
+  }
+  async function resumeCurrentPlayback() {
+    if (nativePlaybackAvailable) await video.play();
+    else await startManualPlayback();
+  }
+  function setLoadedState(loaded) {
+    mediaReady = !!loaded;
+    const previewReady = mediaReady && canPreviewMedia();
+    playButton.disabled = !previewReady || ffmpegExporting || ffmpegDiagnosticsBusy;
+    startButton.disabled = !mediaReady || ffmpegExporting || ffmpegDiagnosticsBusy;
+    fileInput.disabled = ffmpegExporting || ffmpegDiagnosticsBusy;
+    timelineSeek.disabled = !previewReady || ffmpegExporting || ffmpegDiagnosticsBusy;
+    timelineSetStart.disabled = !previewReady || ffmpegExporting || ffmpegDiagnosticsBusy;
+    timelineSetEnd.disabled = !previewReady || ffmpegExporting || ffmpegDiagnosticsBusy;
+    $('setTrimStartToCurrent').disabled = !previewReady || ffmpegExporting || ffmpegDiagnosticsBusy;
+    $('setTrimEndToCurrent').disabled = !previewReady || ffmpegExporting || ffmpegDiagnosticsBusy;
+    [timelineToStart, timelineBack5, timelineStop, timelineForward5, timelineToEnd].forEach(button => { button.disabled = !previewReady || ffmpegExporting || ffmpegDiagnosticsBusy; });
+    updateTimelineUI();
+    updateTrimEditUI();
+    updateMediaDiagnostics();
+  }
+
+  let nativeSeekPromise = null;
+  let nativePendingSeek = null;
+  let nativeSeekSequence = 0;
+  function pumpNativeSeekQueue() {
+    if (nativeSeekPromise) return nativeSeekPromise;
+    nativeSeekPromise = (async () => {
+      while (nativePendingSeek) {
+        const task = nativePendingSeek;
+        nativePendingSeek = null;
+        if (!nativePlaybackAvailable) break;
+        if (Math.abs(video.currentTime - task.target) <= 0.015 && !video.seeking) continue;
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const cleanup = () => {
+            clearTimeout(timer);
+            video.removeEventListener('seeked', onSeeked);
+            video.removeEventListener('error', onError);
+          };
+          const finish = error => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            if (error) reject(error); else resolve();
+          };
+          const onSeeked = () => finish();
+          const onError = () => finish(new Error('指定時間へ移動できませんでした。'));
+          const timer = setTimeout(() => {
+            if (Math.abs(video.currentTime - task.target) <= 0.08) finish();
+            else finish(new Error('シークがタイムアウトしました。別の位置を試してください。'));
+          }, 12000);
+          video.addEventListener('seeked', onSeeked);
+          video.addEventListener('error', onError);
+          try { video.currentTime = task.target; }
+          catch (error) { finish(error); }
+        });
+      }
+    })().finally(() => {
+      nativeSeekPromise = null;
+      if (nativePendingSeek) pumpNativeSeekQueue();
+    });
+    return nativeSeekPromise;
+  }
+  async function seekToTime(targetTime) {
+    const maxTime = getMediaDuration() || Number(targetTime) || 0;
+    const target = clamp(Number(targetTime) || 0, 0, maxTime);
+    if (nativePlaybackAvailable) {
+      nativePendingSeek = { target, id: ++nativeSeekSequence };
+      await pumpNativeSeekQueue();
+      drawFrameAndCapture();
+    } else {
+      manualPlaybackTime = target;
+      await renderMediabunnyAt(target);
+    }
+    updateTimelineUI();
+  }
+  async function stopAtTrimEnd() {
+    if (trimEndHandling) return;
+    trimEndHandling = true;
+    const { end } = getTrimRange();
+    video.pause();
+    try {
+      await seekToTime(end);
+      drawFrameAndCapture();
+    } catch (error) {
+      setStatus('終了位置への移動に失敗しました: ' + error.message);
+    } finally {
+      trimEndHandling = false;
+    }
+  }
+  function updateExportUi(isExporting) {
+    ffmpegExporting = !!isExporting;
+    startButton.disabled = ffmpegExporting || ffmpegDiagnosticsBusy || ffmpegExportSavePickerBusy || !mediaReady || trimEditMode;
+    stopButton.disabled = !ffmpegExporting && !ffmpegDiagnosticsBusy;
+    if (ffmpegExporting) stopButton.textContent = '書き出し停止';
+    else if (ffmpegDiagnosticsBusy) stopButton.textContent = '診断を停止';
+    else stopButton.textContent = '書き出し停止';
+    playButton.disabled = ffmpegExporting || ffmpegDiagnosticsBusy || !mediaReady || !canPreviewMedia();
+    fileInput.disabled = ffmpegExporting || ffmpegDiagnosticsBusy;
+    const transportButtons = [timelineToStart, timelineBack5, timelineStop, timelineForward5, timelineToEnd];
+    transportButtons.forEach(button => { button.disabled = ffmpegExporting || ffmpegDiagnosticsBusy || !mediaReady || !canPreviewMedia(); });
+    [titleInput, blurInput, scaleInput, shadeInput, sizeInput, colorInput, plateInput, fadeOutEnabledInput, fadeOutDurationInput, titleXInput, titleYInput, videoXInput, videoYInput, trimStartInput, trimEndInput, $('setTrimStartToCurrent'), $('setTrimEndToCurrent'), timelineSeek, timelineSetStart, timelineSetEnd, resolutionInput, qualityInput, editModeInput, $('resetTitlePosition'), $('resetVideoPosition'), $('reset')]
+      .forEach(control => { if (control) control.disabled = ffmpegExporting || ffmpegDiagnosticsBusy || (!mediaReady && [timelineSeek, timelineSetStart, timelineSetEnd].includes(control)) || (!canPreviewMedia() && [timelineSeek, timelineSetStart, timelineSetEnd, $('setTrimStartToCurrent'), $('setTrimEndToCurrent')].includes(control)); });
+    document.querySelectorAll('.range-number').forEach(control => { control.disabled = ffmpegExporting || ffmpegDiagnosticsBusy; });
+    document.querySelectorAll('[data-mode-target]').forEach(control => { control.disabled = ffmpegExporting || ffmpegDiagnosticsBusy; });
+    updateHistoryButtons();
+    updateTrimEditUI();
+    updateMediaDiagnostics();
+  }
+
+  const MEDIABUNNY_MODULE_URL = 'https://esm.sh/mediabunny@1.66.7?bundle';
+  const FFMPEG_MODULE_URL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js';
+  const FFMPEG_WORKER_URL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/worker.js';
+  const FFMPEG_CORE_URL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.js';
+  const FFMPEG_WASM_URL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.wasm';
+
+  function asReadableCodecId(value) {
+    if (value == null) return '不明';
+    if (value instanceof Uint8Array) return Array.from(value).map(byte => byte.toString(16).padStart(2, '0')).join(' ');
+    return String(value);
+  }
+  async function safeTrackValue(track, methodName, fallback = null) {
+    try {
+      if (!track || typeof track[methodName] !== 'function') return fallback;
+      const value = await track[methodName]();
+      return value == null ? fallback : value;
+    } catch (_) { return fallback; }
+  }
+  function setDiagnosticText(id, value) {
+    const element = $(id);
+    if (element) element.textContent = value == null || value === '' ? '不明' : String(value);
+  }
+  function getPreviewPathLabel() {
+    if (nativePlaybackAvailable && video.readyState >= 2) return 'ブラウザー標準デコーダー';
+    if (mediabunnyCanvasSink && mediabunnyCurrentCanvas) return 'Mediabunny CanvasSink';
+    if (mediaReady) return 'プレビュー非対応（書き出しのみ可能）';
+    return '未準備';
+  }
+  function updateMediaDiagnostics() {
+    const hasFile = !!sourceFile;
+    const run = $('runCodecTest');
+    const retry = $('retryMediaAnalysis');
+    const copy = $('copyMediaReport');
+    if (run) run.disabled = !hasFile || ffmpegExporting || ffmpegDiagnosticsBusy;
+    if (retry) retry.disabled = !hasFile || ffmpegExporting || ffmpegDiagnosticsBusy || (!!mediabunnyApi && !mediabunnyLoadError && mediaReady && !mediabunnyInspectionError);
+    if (copy) copy.disabled = !hasFile;
+    setDiagnosticText('diagContainer', sourceContainerMime || (sourceFile ? `MIME: ${sourceFile.type || '未指定'}（コンテナ解析不可）` : '未解析'));
+    const videoCodec = sourceVideoCodec || '不明';
+    const videoDetails = [videoCodec, sourceVideoCodecParameters, sourceVideoInternalCodecId && `ID: ${sourceVideoInternalCodecId}`].filter(Boolean).join(' ／ ');
+    setDiagnosticText('diagVideoCodec', videoDetails);
+    const audioDetails = sourceAudioCodec
+      ? [sourceAudioCodec, sourceAudioCodecParameters, sourceAudioInternalCodecId && `ID: ${sourceAudioInternalCodecId}`].filter(Boolean).join(' ／ ')
+      : (sourceHasAudio === false ? '音声トラックなし' : '未解析 / 不明');
+    setDiagnosticText('diagAudioCodec', audioDetails);
+    setDiagnosticText('diagVideoDecode', sourceVideoCanDecode === true ? 'Mediabunnyでデコード可能' : sourceVideoCanDecode === false ? 'Mediabunnyでデコード不可' : '未判定');
+    setDiagnosticText('diagPreviewPath', getPreviewPathLabel());
+    setDiagnosticText('diagFFmpegState', ffmpegLoaded ? '初期化済み' : ffmpegDiagnosticsBusy ? '互換性検査中' : ffmpegDiagnosticResult?.engine || '未起動');
+    setDiagnosticText('diagDimensions', sourceWidth && sourceHeight ? `${sourceWidth} × ${sourceHeight} ／ ${Number(sourceFrameRate || 0).toFixed(3)} fps` : '未解析');
+    setDiagnosticText('diagAudioDetails', sourceHasAudio === false ? '音声なし' : [sourceAudioSampleRate ? `${sourceAudioSampleRate} Hz` : '', sourceAudioChannels ? `${sourceAudioChannels} ch` : ''].filter(Boolean).join(' ／ ') || '未解析');
+    const result = $('diagTestResult');
+    if (result) {
+      if (ffmpegDiagnosticsBusy) result.textContent = ffmpegDownloadProgressLabel || 'FFmpeg.wasmで検査中です。';
+      else if (ffmpegDiagnosticResult?.message) result.textContent = ffmpegDiagnosticResult.message;
+      else if (mediabunnyInspectionError) result.textContent = `Mediabunny解析: ${mediabunnyInspectionError}`;
+    }
+    const log = $('diagLog');
+    if (log) {
+      const lines = ffmpegLogLines.slice(-30);
+      log.textContent = lines.join('\n');
+      log.hidden = lines.length === 0;
+    }
+  }
+  function buildMediaDiagnosticReport() {
+    const lines = [
+      'Short Video Maker — メディア診断',
+      `ファイル: ${sourceFile?.name || '未選択'}`,
+      `サイズ: ${sourceFile ? formatBytes(sourceFile.size) : '不明'}`,
+      `MIME: ${sourceFile?.type || '未指定'}`,
+      `コンテナ: ${sourceContainerMime || '不明'}`,
+      `映像: ${sourceVideoCodec || '不明'} / ${sourceVideoCodecParameters || 'パラメーター不明'} / ID ${sourceVideoInternalCodecId || '不明'}`,
+      `音声: ${sourceAudioCodec || (sourceHasAudio === false ? 'なし' : '不明')} / ${sourceAudioCodecParameters || 'パラメーター不明'} / ID ${sourceAudioInternalCodecId || '不明'}`,
+      `映像サイズ: ${sourceWidth || '?'}×${sourceHeight || '?'} / ${sourceFrameRate || '?'} fps`,
+      `再生時間: ${sourceDuration ? formatTimePrecise(sourceDuration) : '不明'}`,
+      `Mediabunny映像デコード: ${sourceVideoCanDecode === true ? '可能' : sourceVideoCanDecode === false ? '不可' : '未判定'}`,
+      `プレビュー経路: ${getPreviewPathLabel()}`,
+      `FFmpeg互換性: ${ffmpegDiagnosticResult?.message || '未検査'}`,
+      `Mediabunny解析エラー: ${mediabunnyInspectionError || 'なし'}`,
+      '--- FFmpegログ ---',
+      ...ffmpegLogLines.slice(-60)
+    ];
+    return lines.join('\n');
+  }
+  async function copyMediaDiagnosticReport() {
+    const report = buildMediaDiagnosticReport();
+    try {
+      await navigator.clipboard.writeText(report);
+      setStatus('診断レポートをクリップボードにコピーしました。');
+    } catch (_) {
+      const temp = document.createElement('textarea');
+      temp.value = report;
+      temp.style.position = 'fixed'; temp.style.opacity = '0';
+      document.body.appendChild(temp); temp.select();
+      const copied = document.execCommand('copy');
+      temp.remove();
+      setStatus(copied ? '診断レポートをコピーしました。' : 'クリップボードへアクセスできません。診断レポート欄を選択してコピーしてください。');
+    }
+  }
+  $('copyMediaReport').addEventListener('click', copyMediaDiagnosticReport);
+
+  async function loadMediabunny() {
+    if (mediabunnyApi) return mediabunnyApi;
+    if (mediabunnyLoadError) throw mediabunnyLoadError;
+    if (!mediabunnyApiPromise) {
+      // A stalled CDN request must not leave the whole editor in "analyzing".
+      // Dynamic import itself is not abortable, so race it against a bounded
+      // timeout. A late successful import is still cached for the next file.
+      const importPromise = import(MEDIABUNNY_MODULE_URL).then(module => {
+        mediabunnyApi = module;
+        return module;
+      });
+      let timeoutId = 0;
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('Mediabunnyの読み込みがタイムアウトしました（12秒）。')), 12000);
+      });
+      mediabunnyApiPromise = Promise.race([importPromise, timeoutPromise])
+        .finally(() => { if (timeoutId) clearTimeout(timeoutId); })
+        .catch(error => {
+          mediabunnyApiPromise = null;
+          mediabunnyLoadError = new Error('Mediabunnyを読み込めませんでした。ブラウザー標準デコーダーへ切り替えます。 ' + (error?.message || error));
+          throw mediabunnyLoadError;
+        });
+    }
+    return mediabunnyApiPromise;
+  }
+  async function inspectMediaFile(file, generation) {
+    const M = await loadMediabunny();
+    if (generation !== mediaLoadGeneration) return;
+    const input = new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
+    pendingMediabunnyInput = input;
+    let adopted = false;
+    let previewDecodeWarning = '';
+    try {
+      const readable = await input.canRead();
+      if (!readable) throw new Error('ファイル内容を認識できません。動画コンテナ形式を確認してください。');
+      const videoTrack = await input.getPrimaryVideoTrack();
+      if (!videoTrack) throw new Error('動画トラックが見つかりません。音声のみのファイルは読み込めません。');
+      const audioTrack = await input.getPrimaryAudioTrack();
+      const [containerMime, videoCodec, videoCodecParams, videoInternalId, audioCodec, audioCodecParams, audioInternalId, audioSampleRate, audioChannels] = await Promise.all([
+        safeTrackValue(input, 'getMimeType', ''),
+        safeTrackValue(videoTrack, 'getCodec', ''),
+        safeTrackValue(videoTrack, 'getCodecParameterString', ''),
+        safeTrackValue(videoTrack, 'getInternalCodecId', ''),
+        safeTrackValue(audioTrack, 'getCodec', ''),
+        safeTrackValue(audioTrack, 'getCodecParameterString', ''),
+        safeTrackValue(audioTrack, 'getInternalCodecId', ''),
+        safeTrackValue(audioTrack, 'getSampleRate', 0),
+        safeTrackValue(audioTrack, 'getNumberOfChannels', 0)
+      ]);
+      const [duration, width, height, firstTimestamp] = await Promise.all([
+        input.computeDuration([videoTrack]),
+        videoTrack.getDisplayWidth(),
+        videoTrack.getDisplayHeight(),
+        safeTrackValue(videoTrack, 'getFirstTimestamp', 0)
+      ]);
+      let frameRate = 30;
+      try {
+        const metrics = await videoTrack.computeFrameRateMetrics();
+        if (Number.isFinite(metrics?.bestGuessFrameRate) && metrics.bestGuessFrameRate > 0) frameRate = clamp(metrics.bestGuessFrameRate, 1, 240);
+      } catch (_) {}
+      if (generation !== mediaLoadGeneration) return;
+      if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+        throw new Error('動画の長さまたは映像サイズを取得できませんでした。');
+      }
+      let canDecode = false;
+      try { canDecode = await videoTrack.canDecode(); } catch (_) { canDecode = false; }
+      let sink = null;
+      let firstFrame = null;
+      if (canDecode) {
+        try {
+          sink = new M.CanvasSink(videoTrack, { width: Math.min(1280, Math.max(320, Math.round(width))) });
+          let firstFrameTimeout = 0;
+          try {
+            firstFrame = await Promise.race([
+              sink.getCanvas(Number.isFinite(firstTimestamp) ? firstTimestamp : 0),
+              new Promise((_, reject) => { firstFrameTimeout = setTimeout(() => reject(new Error('最初の映像フレーム取得が20秒でタイムアウトしました。')), 20000); })
+            ]);
+          } finally { if (firstFrameTimeout) clearTimeout(firstFrameTimeout); }
+          if (!firstFrame?.canvas) throw new Error('最初の映像フレームを取得できませんでした。');
+        } catch (error) {
+          sink = null;
+          previewDecodeWarning = error?.message || String(error);
+        }
+      } else {
+        previewDecodeWarning = 'Mediabunnyがこの映像コーデックをデコードできません。';
+      }
+      if (generation !== mediaLoadGeneration) return;
+
+      const audioCanDecode = audioTrack ? await safeTrackValue(audioTrack, 'canDecode', null) : false;
+      if (generation !== mediaLoadGeneration) return;
+      try { mediabunnyInput?.dispose?.(); } catch (_) {}
+      if (sink) {
+        // Keep the Input only while CanvasSink may still be needed as a preview
+        // fallback. Metadata-only inspection must not retain demuxer resources.
+        mediabunnyInput = input;
+        pendingMediabunnyInput = null;
+        adopted = true;
+        mediabunnyVideoTrack = videoTrack;
+        mediabunnyAudioTrack = audioTrack;
+      } else {
+        // The outer finally disposes this metadata-only Input exactly once.
+        mediabunnyInput = null;
+        pendingMediabunnyInput = null;
+        mediabunnyVideoTrack = null;
+        mediabunnyAudioTrack = null;
+      }
+      mediabunnyCanvasSink = sink;
+      mediabunnyStartTimestamp = Number.isFinite(firstTimestamp) ? firstTimestamp : 0;
+      sourceDuration = duration;
+      sourceWidth = Math.round(width);
+      sourceHeight = Math.round(height);
+      sourceHasAudio = !!audioTrack;
+      sourceFrameRate = frameRate;
+      sourceContainerMime = containerMime || '';
+      sourceVideoCodec = videoCodec || '';
+      sourceVideoCodecParameters = videoCodecParams || '';
+      sourceVideoInternalCodecId = asReadableCodecId(videoInternalId);
+      sourceAudioCodec = audioCodec || '';
+      sourceAudioCodecParameters = audioCodecParams || '';
+      sourceAudioInternalCodecId = asReadableCodecId(audioInternalId);
+      sourceAudioSampleRate = Number(audioSampleRate) || 0;
+      sourceAudioChannels = Number(audioChannels) || 0;
+      sourceVideoCanDecode = !!canDecode;
+      sourceAudioCanDecode = audioCanDecode;
+      if (firstFrame?.canvas) mediabunnyCurrentCanvas = firstFrame.canvas;
+      manualPlaybackTime = 0;
+      mediaInspectionComplete = true;
+      mediabunnyInspectionError = previewDecodeWarning;
+      if (!resolutionManuallyChanged) resolutionInput.value = getAutoResolution();
+      initializeLoadedMedia('Mediabunny');
+      setLoadedState(true);
+      const nativeReady = nativePlaybackAvailable && video.readyState >= 2;
+      const decodeNote = sink ? 'Mediabunny CanvasSinkでプレビュー可能' : nativeReady ? 'ブラウザー標準デコーダーでプレビュー可能' : 'プレビュー非対応（FFmpeg書き出しは可能）';
+      setStatus(`${sourceWidth} × ${sourceHeight} px ／ ${formatTime(sourceDuration)} ／ 音声 ${sourceHasAudio ? 'あり' : 'なし'} ／ ${decodeNote}${previewDecodeWarning ? `。${previewDecodeWarning}` : ''}。${updateQualityEstimate()}`);
+      updateMediaDiagnostics();
+    } finally {
+      if (!adopted) {
+        try { input.dispose?.(); } catch (_) {}
+        if (pendingMediabunnyInput === input) pendingMediabunnyInput = null;
+      }
+    }
+  }
+  function initializeLoadedMedia(sourceLabel) {
+    if (mediaReady) {
+      setLoadedState(true);
+      updatePositionGuides();
+      return;
+    }
+    if (!sourceDuration && Number.isFinite(video.duration)) sourceDuration = video.duration;
+    if (!sourceWidth && video.videoWidth) sourceWidth = video.videoWidth;
+    if (!sourceHeight && video.videoHeight) sourceHeight = video.videoHeight;
+    if (!sourceDuration || !sourceWidth || !sourceHeight) return;
+    if (!resolutionManuallyChanged) resolutionInput.value = getAutoResolution();
+    setCanvasResolution();
+    trimEditMode = false;
+    trimDraftRange = null;
+    committedTrimRange = null;
+    trimStartInput.value = '0.00';
+    trimEndInput.value = Math.max(0, sourceDuration).toFixed(2);
+    normalizeTrimRange();
+    $('setTrimStartToCurrent').disabled = false;
+    $('setTrimEndToCurrent').disabled = false;
+    setLoadedState(true);
+    updateTimelineUI();
+    resetEditorHistory();
+    drawFrame();
+    updatePositionGuides();
+  }
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    // Clear the picker value so selecting the same file again emits change.
+    fileInput.value = '';
+    trimEditMode = false;
+    trimDraftRange = null;
+    committedTrimRange = null;
+    updateTrimEditUI();
+    if (ffmpegExporting) {
+      setStatus('書き出し中は動画ファイルを変更できません。');
+      return;
+    }
+    const generation = ++mediaLoadGeneration;
+    manualPlaybackActive = false;
+    manualPlaybackGeneration++;
+    const oldIterator = manualPlaybackIterator;
+    manualPlaybackIterator = null;
+    if (oldIterator && typeof oldIterator.return === 'function') Promise.resolve(oldIterator.return()).catch(() => {});
+    renderRequestId++;
+    mediabunnyPendingRender = null;
+    nativePendingSeek = null;
+    mediabunnyFrameGeneration++;
+    try { pendingMediabunnyInput?.dispose?.(); } catch (_) {}
+    try { mediabunnyInput?.dispose?.(); } catch (_) {}
+    pendingMediabunnyInput = null;
+    mediabunnyInput = null;
+
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = URL.createObjectURL(file);
+    sourceFile = file;
+    mediaReady = false;
+    mediaInspectionComplete = false;
+    sourceDuration = 0;
+    sourceWidth = 0;
+    sourceHeight = 0;
+    sourceHasAudio = null;
+    sourceFrameRate = 30;
+    sourceContainerMime = '';
+    sourceVideoCodec = '';
+    sourceVideoCodecParameters = '';
+    sourceVideoInternalCodecId = '';
+    sourceAudioCodec = '';
+    sourceAudioCodecParameters = '';
+    sourceAudioInternalCodecId = '';
+    sourceAudioSampleRate = 0;
+    sourceAudioChannels = 0;
+    sourceVideoCanDecode = null;
+    sourceAudioCanDecode = null;
+    mediabunnyInspectionError = '';
+    ffmpegDiagnosticResult = null;
+    ffmpegLogLines = [];
+    nativePlaybackAvailable = false;
+    manualPlaybackTime = 0;
+    mediabunnyVideoTrack = null;
+    mediabunnyAudioTrack = null;
+    mediabunnyCanvasSink = null;
+    mediabunnyCurrentCanvas = null;
+    mediabunnyFrameIterator = null;
+    mediabunnyNextFrame = null;
+    mediabunnyNextPromise = null;
+    video.src = objectUrl;
+    video.load();
+    $('fileName').textContent = `${file.name} ／ ${formatBytes(file.size)} ／ MIME: ${file.type || '未指定'}`;
+    resolutionManuallyChanged = false;
+    setLoadedState(false);
+    setStatus('ファイル内容を解析しています。拡張子・MIMEによる入力制限はありません…');
+    updateMediaDiagnostics();
+    try {
+      await inspectMediaFile(file, generation);
+    } catch (error) {
+      if (generation !== mediaLoadGeneration) return;
+      mediaInspectionComplete = true;
+      if (nativePlaybackAvailable && Number.isFinite(video.duration) && video.duration > 0 && video.videoWidth > 0 && video.videoHeight > 0) {
+        // Native fallback is allowed only after MediaBunny has finished and the
+        // browser has supplied real metadata; do not expose half-loaded state.
+        mediabunnyCanvasSink = null;
+        mediabunnyCurrentCanvas = null;
+        sourceDuration = video.duration;
+        sourceWidth = video.videoWidth;
+        sourceHeight = video.videoHeight;
+        sourceHasAudio = null; // Unknown in this fallback; FFmpeg maps audio optionally.
+        initializeLoadedMedia('HTMLMediaElement');
+        setStatus('Mediabunny解析に失敗したため、ブラウザー標準デコーダーへ切り替えました。音声の有無は書き出し時にFFmpegが判定します。 ' + error.message);
+      } else {
+        setLoadedState(false);
+        mediabunnyInspectionError = error?.message || String(error);
+        setStatus('メディア解析に失敗しました: ' + error.message + ' ／ ブラウザーとMediabunnyの双方で内容を解析できませんでした。');
+      }
+      updateMediaDiagnostics();
+    }
+  });
+  video.addEventListener('loadedmetadata', () => {
+    if (!sourceDuration && Number.isFinite(video.duration)) sourceDuration = video.duration;
+    if (!sourceWidth && video.videoWidth) sourceWidth = video.videoWidth;
+    if (!sourceHeight && video.videoHeight) sourceHeight = video.videoHeight;
+    // Wait for MediaBunny inspection to finish before enabling export. Otherwise
+    // a fast browser metadata event can race audio-track discovery and omit audio.
+    if (mediaInspectionComplete && !mediaReady && sourceDuration && sourceWidth && sourceHeight) {
+      initializeLoadedMedia('HTMLMediaElement');
+    }
+  });
+  video.addEventListener('loadeddata', () => {
+    nativePlaybackAvailable = video.videoWidth > 0 && video.videoHeight > 0;
+    if (!mediaReady && mediaInspectionComplete && nativePlaybackAvailable) {
+      sourceDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : sourceDuration;
+      sourceWidth = video.videoWidth || sourceWidth;
+      sourceHeight = video.videoHeight || sourceHeight;
+      initializeLoadedMedia('HTMLMediaElement');
+    }
+    setLoadedState(mediaReady);
+    drawFrameAndCapture();
+    updateMediaDiagnostics();
+  });
+  video.addEventListener('error', () => {
+    nativePlaybackAvailable = false;
+    if (mediaReady && mediabunnyCanvasSink) {
+      manualPlaybackTime = clamp(manualPlaybackTime, 0, getMediaDuration());
+      setStatus('ブラウザー標準デコードを利用できないため、Mediabunnyのフレームプレビューに切り替えました。音声プレビューは無効ですが、音声はFFmpegで書き出します。');
+      setLoadedState(true);
+      renderMediabunnyAt(manualPlaybackTime);
+      updateMediaDiagnostics();
+      return;
+    }
+    setLoadedState(mediaReady);
+    if (!mediaReady) setStatus('ブラウザー標準デコードに失敗しました。Mediabunnyの解析結果を待機しています…');
+  });
+  video.addEventListener('play', () => {
+    playButton.textContent = '❚❚ 一時停止';
+    playButton.setAttribute('aria-label', '一時停止');
+    startFrameLoop();
+  });
+  video.addEventListener('pause', () => {
+    if (!manualPlaybackActive) {
+      playButton.textContent = '▶ 再生';
+      playButton.setAttribute('aria-label', '再生');
+      stopFrameLoop();
+    }
+  });
+  video.addEventListener('ended', () => {
+    playButton.textContent = '▶ 再生';
+    playButton.setAttribute('aria-label', '再生');
+    stopFrameLoop();
+  });
+  video.addEventListener('seeked', () => {
+    if (nativePlaybackAvailable) drawFrameAndCapture();
+    else renderMediabunnyAt(manualPlaybackTime);
+    updateTimelineUI();
+  });
+  video.addEventListener('timeupdate', () => {
+    updateTimelineUI();
+    if (!sourceFile || trimEndHandling || !nativePlaybackAvailable || trimEditMode) return;
+    const range = getTrimRange();
+    if (range.end > range.start && video.currentTime >= range.end - 0.015) stopAtTrimEnd();
+  });
+  playButton.addEventListener('click', async () => {
+    if (!sourceFile || ffmpegExporting) return;
+    if (!isMediaPlaying()) {
+      const range = getPlaybackRange();
+      if (range.end <= range.start) { setStatus('終了時間は開始時間より後に設定してください。'); return; }
+      try {
+        const current = getMediaCurrentTime();
+        if (current < range.start - 0.05 || current >= range.end - 0.015) await seekToTime(range.start);
+        await resumeCurrentPlayback();
+      } catch (error) { setStatus('再生できませんでした: ' + error.message); }
+    } else pauseCurrentPlayback();
+  });
+
+  timelineSeek.addEventListener('pointerdown', () => {
+    if (timelineSeek.disabled) return;
+    timelinePointerActive = true;
+    timelineWasPlaying = isMediaPlaying();
+    if (timelineWasPlaying) pauseCurrentPlayback();
+  });
+  timelineSeek.addEventListener('input', () => {
+    if (!sourceFile) return;
+    const target = clamp(Number(timelineSeek.value) || 0, 0, getMediaDuration());
+    seekToTime(target).catch(error => setStatus('シークできませんでした: ' + error.message));
+    timelineCurrent.textContent = formatTimePrecise(target);
+  });
+  async function finishTimelineScrub() {
+    if (!timelinePointerActive) return;
+    timelinePointerActive = false;
+    if (nativePlaybackAvailable) {
+      if (nativePendingSeek) await pumpNativeSeekQueue();
+      if (nativeSeekPromise) await nativeSeekPromise;
+      if (video.seeking) {
+        await new Promise((resolve, reject) => {
+          let timeoutId = 0;
+          const cleanup = () => {
+            if (timeoutId) clearTimeout(timeoutId);
+            video.removeEventListener('seeked', done);
+            video.removeEventListener('error', failed);
+          };
+          const done = () => { cleanup(); resolve(); };
+          const failed = () => { cleanup(); reject(new Error('シークが完了しませんでした。')); };
+          video.addEventListener('seeked', done, { once: true });
+          video.addEventListener('error', failed, { once: true });
+          timeoutId = setTimeout(done, 12000);
+        });
+      }
+    } else {
+      await renderMediabunnyAt(manualPlaybackTime);
+    }
+    drawFrameAndCapture();
+    const shouldResume = timelineWasPlaying;
+    timelineWasPlaying = false;
+    if (shouldResume && sourceFile) {
+      const range = getPlaybackRange();
+      try {
+        const current = getMediaCurrentTime();
+        if (current < range.start || current >= range.end - 0.015) await seekToTime(range.start);
+        await resumeCurrentPlayback();
+      } catch (error) { setStatus('再生を再開できませんでした: ' + error.message); }
+    }
+  }
+  timelineSeek.addEventListener('pointerup', finishTimelineScrub);
+  timelineSeek.addEventListener('pointercancel', finishTimelineScrub);
+  window.addEventListener('pointerup', finishTimelineScrub);
+  window.addEventListener('pointercancel', finishTimelineScrub);
+  timelineSeek.addEventListener('change', () => {
+    if (!timelinePointerActive) {
+      updateTimelineUI();
+      drawFrameAndCapture();
+    }
+  });
+  timelineSetStart.addEventListener('click', () => setTrimPointFromCurrent('start'));
+  timelineSetEnd.addEventListener('click', () => setTrimPointFromCurrent('end'));
+  $('beginTrimEdit').addEventListener('click', beginTrimEditMode);
+  $('applyTrimEdit').addEventListener('click', () => finishTrimEditMode(true));
+  $('cancelTrimEdit').addEventListener('click', () => finishTrimEditMode(false));
+  // Focusing either numeric field enters draft mode before the value is edited.
+  // This prevents a changed boundary from moving/stopping the playhead mid-entry.
+  [trimStartInput, trimEndInput].forEach(input => input.addEventListener('focus', beginTrimEditMode));
+  timelineToStart.addEventListener('click', () => jumpToTrimBoundary('start'));
+  timelineToEnd.addEventListener('click', () => jumpToTrimBoundary('end'));
+  timelineBack5.addEventListener('click', () => seekByKeyboard(-5));
+  timelineForward5.addEventListener('click', () => seekByKeyboard(5));
+  timelineStop.addEventListener('click', async () => {
+    if (!sourceFile || ffmpegExporting) return;
+    pauseCurrentPlayback();
+    try { await seekToTime(getDisplayedTrimRange().start); }
+    catch (error) { setStatus('停止位置へ戻れませんでした: ' + error.message); }
+    drawFrameAndCapture();
+  });
+
+  [titleInput, blurInput, scaleInput, shadeInput, sizeInput, colorInput, plateInput, titleXInput, titleYInput, videoXInput, videoYInput].forEach(el => {
+    el.addEventListener('input', () => { updateLabels(); drawFrameAndCapture(); });
+    el.addEventListener('change', drawFrameAndCapture);
+  });
+  function syncModeButtons() {
+    document.querySelectorAll('[data-mode-target]').forEach(button => {
+      button.setAttribute('aria-pressed', button.dataset.modeTarget === editModeInput.value ? 'true' : 'false');
+    });
+  }
+  document.querySelectorAll('[data-mode-target]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (editModeInput.disabled) return;
+      editModeInput.value = button.dataset.modeTarget;
+      editModeInput.dispatchEvent(new Event('change', {bubbles:true}));
+      canvas.focus({preventScroll:true});
+    });
+  });
+  editModeInput.addEventListener('change', () => { syncModeButtons(); updatePositionGuides(); });
+  syncModeButtons();
+  fadeOutEnabledInput.addEventListener('change', () => {
+    updateLabels();
+    drawFrameAndCapture();
+    setStatus(fadeOutEnabledInput.checked ? '終了時の映像・音声フェードアウトを有効にしました。' : 'フェードアウトを無効にしました。');
+  });
+  fadeOutDurationInput.addEventListener('input', () => {
+    updateLabels();
+    drawFrameAndCapture();
+  });
+  $('resetTitlePosition').addEventListener('click', () => { titleXInput.value = '50'; titleYInput.value = '10.5'; updateLabels(); drawFrameAndCapture(); commitEditorHistory(); });
+  $('resetVideoPosition').addEventListener('click', () => { videoXInput.value = '50'; videoYInput.value = '50'; updateLabels(); drawFrameAndCapture(); commitEditorHistory(); });
+  trimStartInput.addEventListener('change', () => {
+    const range = normalizeTrimRange('start');
+    if (trimEditMode) {
+      setStatus(`仮の開始時間を ${formatTimePrecise(range.start)} に変更しました。再生位置は移動しません。範囲を確定すると適用されます。`);
+    } else {
+      setStatus(`開始時間を ${formatTimePrecise(range.start)} に設定しました。`);
+      commitEditorHistory();
+    }
+  });
+  trimEndInput.addEventListener('change', () => {
+    const range = normalizeTrimRange('end');
+    if (trimEditMode) {
+      setStatus(`仮の終了時間を ${formatTimePrecise(range.end)} に変更しました。再生位置は移動しません。範囲を確定すると適用されます。`);
+    } else {
+      setStatus(`終了時間を ${formatTimePrecise(range.end)} に設定しました。`);
+      commitEditorHistory();
+    }
+  });
+  $('setTrimStartToCurrent').addEventListener('click', () => setTrimPointFromCurrent('start'));
+  $('setTrimEndToCurrent').addEventListener('click', () => setTrimPointFromCurrent('end'));
+
+  let guideDragState = null;
+  function startGuideDrag(guide, mode, event) {
+    if (ffmpegExporting || !getPreviewWidth()) return;
+    if (mode === 'title' && !titleInput.value.trim()) return;
+    event.preventDefault();
+    guide.setPointerCapture(event.pointerId);
+    const display = canvas.getBoundingClientRect();
+    const rect = getMainVideoRect();
+    guideDragState = {
+      pointerId: event.pointerId, mode, startX: event.clientX, startY: event.clientY,
+      videoX: Number(videoXInput.value), videoY: Number(videoYInput.value),
+      titleX: Number(titleXInput.value), titleY: Number(titleYInput.value),
+      dest: rect, display
+    };
+  }
+  function moveGuideDrag(event) {
+    if (!guideDragState || guideDragState.pointerId !== event.pointerId) return;
+    const d = guideDragState;
+    const dxCanvas = (event.clientX - d.startX) * canvas.width / d.display.width;
+    const dyCanvas = (event.clientY - d.startY) * canvas.height / d.display.height;
+    if (d.mode === 'video') {
+      const maxX = Math.max(0, canvas.width - d.dest.w);
+      const maxY = Math.max(0, canvas.height - d.dest.h);
+      videoXInput.value = String(percentForPosition(d.dest.x + dxCanvas, d.dest.baseX, maxX));
+      videoYInput.value = String(percentForPosition(d.dest.y + dyCanvas, d.dest.baseY, maxY));
+    } else if (d.mode === 'title') {
+      titleXInput.value = String(Math.max(0, Math.min(100, d.titleX + dxCanvas / canvas.width * 100)));
+      titleYInput.value = String(Math.max(0, Math.min(100, d.titleY + dyCanvas / canvas.height * 100)));
+    }
+    updateLabels();
+    drawFrameAndCapture();
+  }
+  const finishGuideDrag = event => {
+    if (guideDragState && guideDragState.pointerId === event.pointerId) { guideDragState = null; commitEditorHistory(); }
+  };
+  [[videoGuide, 'video'], [titleGuide, 'title']].forEach(([guide, mode]) => {
+    guide.addEventListener('pointerdown', event => startGuideDrag(guide, mode, event));
+    guide.addEventListener('pointermove', moveGuideDrag);
+    guide.addEventListener('pointerup', finishGuideDrag);
+    guide.addEventListener('pointercancel', finishGuideDrag);
+  });
+
+  resolutionInput.addEventListener('change', () => {
+    resolutionManuallyChanged = true;
+    setCanvasResolution();
+    updatePositionGuides();
+    setStatus('出力解像度を変更しました。' + updateQualityEstimate());
+  });
+  qualityInput.addEventListener('change', () => setStatus('書き出し設定：' + updateQualityEstimate()));
+
+  function makeSafeExtension(filename) {
+    const match = String(filename || '').match(/\.([a-zA-Z0-9]{1,12})$/);
+    return match ? match[1].toLowerCase() : 'bin';
+  }
+  async function fetchAsBlobURL(url, mimeType, signal, label = 'FFmpegライブラリ') {
+    const controller = new AbortController();
+    const onParentAbort = () => controller.abort(signal?.reason || new Error('キャンセルされました。'));
+    if (signal?.aborted) onParentAbort();
+    else signal?.addEventListener('abort', onParentAbort, { once: true });
+    const timeoutId = setTimeout(() => controller.abort(new Error(`${label}のダウンロードが120秒でタイムアウトしました。`)), 120000);
+    try {
+      const response = await fetch(url, { cache: 'force-cache', signal: controller.signal });
+      if (!response.ok) throw new Error(`ライブラリ取得失敗 (${response.status}): ${url}`);
+      const total = Number(response.headers.get('content-length')) || 0;
+      let received = 0;
+      const chunks = [];
+      if (response.body?.getReader) {
+        const reader = response.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value?.byteLength) {
+            chunks.push(value);
+            received += value.byteLength;
+            const receivedText = formatBytes(received);
+            const totalText = total ? ` / ${formatBytes(total)}` : '';
+            ffmpegDownloadProgressLabel = `${label}をダウンロード中：${receivedText}${totalText}`;
+            if (ffmpegDiagnosticsBusy) updateMediaDiagnostics();
+            else setStatus(ffmpegDownloadProgressLabel);
+          }
+        }
+      } else {
+        const blob = await response.blob();
+        chunks.push(blob);
+        received = blob.size;
+      }
+      if (!received) throw new Error('取得したライブラリファイルが空です。');
+      return URL.createObjectURL(new Blob(chunks, { type: mimeType }));
+    } catch (error) {
+      if (signal?.aborted) throw new Error(`${label}のダウンロードはキャンセルされました。`);
+      if (controller.signal.aborted) throw new Error(`${label}のダウンロードがタイムアウトしました。ネットワークを確認してください。`);
+      throw error;
+    } finally {
+      clearTimeout(timeoutId);
+      signal?.removeEventListener('abort', onParentAbort);
+    }
+  }
+  function beginFFmpegCancellationScope() {
+    ffmpegCancelPromise = new Promise(resolve => { ffmpegCancelResolve = resolve; });
+  }
+  async function settleCancelledFFmpegLoad(loadTask) {
+    if (!ffmpegCancelRequested || !loadTask) return;
+    // ensureFFmpeg owns partially-created Worker/Blob URLs. Let its abort path
+    // finish before the UI allows another initialization attempt.
+    let timeoutId = 0;
+    try {
+      await Promise.race([
+        Promise.resolve(loadTask).catch(() => {}),
+        new Promise(resolve => { timeoutId = setTimeout(resolve, 25000); })
+      ]);
+    } catch (_) {}
+    finally { if (timeoutId) clearTimeout(timeoutId); }
+  }
+  async function raceFFmpegCancellation(operation) {
+    const wrapped = Promise.resolve(operation).then(
+      value => ({ ok: true, value }),
+      error => ({ ok: false, error })
+    );
+    const result = await Promise.race([
+      wrapped,
+      ffmpegCancelPromise ? ffmpegCancelPromise.then(() => ({ cancelled: true })) : new Promise(() => {})
+    ]);
+    if (result.cancelled || ffmpegCancelRequested) throw new Error('書き出しはキャンセルされました。');
+    if (!result.ok) throw result.error;
+    return result.value;
+  }
+  function revokeFFmpegBlobUrls() {
+    // These variables live in the application closure, so release them explicitly.
+    if (ffmpegWorkerBlobURL) { try { URL.revokeObjectURL(ffmpegWorkerBlobURL); } catch (_) {} ffmpegWorkerBlobURL = null; }
+    if (ffmpegCoreBlobURL) { try { URL.revokeObjectURL(ffmpegCoreBlobURL); } catch (_) {} ffmpegCoreBlobURL = null; }
+    if (ffmpegWasmBlobURL) { try { URL.revokeObjectURL(ffmpegWasmBlobURL); } catch (_) {} ffmpegWasmBlobURL = null; }
+  }
+  async function importModuleWithTimeout(url, timeoutMs, signal, label) {
+    const modulePromise = import(url);
+    let timeoutId = 0;
+    let removeAbortListener = () => {};
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error(`${label}の読み込みがタイムアウトしました。`)), timeoutMs);
+    });
+    const races = [modulePromise, timeoutPromise];
+    if (signal) {
+      races.push(new Promise((_, reject) => {
+        const onAbort = () => reject(new Error(`${label}の読み込みはキャンセルされました。`));
+        if (signal.aborted) onAbort();
+        else {
+          signal.addEventListener('abort', onAbort, { once: true });
+          removeAbortListener = () => signal.removeEventListener('abort', onAbort);
+        }
+      }));
+    }
+    try { return await Promise.race(races); }
+    finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      removeAbortListener();
+    }
+  }
+  async function ensureFFmpeg() {
+    if (ffmpegLoaded && ffmpegEngine) return ffmpegEngine;
+    if (ffmpegLoadingPromise) return ffmpegLoadingPromise;
+    const controller = new AbortController();
+    ffmpegLoadAbortController = controller;
+    ffmpegLoadingPromise = (async () => {
+      let engine = null;
+      const checkCancelled = () => {
+        if (ffmpegCancelRequested || controller.signal.aborted) throw new Error('FFmpeg.wasmの初期化はキャンセルされました。');
+      };
+      try {
+        setStatus('FFmpeg.wasmを初期化しています。コア約31MBを初回ダウンロードします…');
+        const module = await importModuleWithTimeout(FFMPEG_MODULE_URL, 20000, controller.signal, 'FFmpeg.wasm');
+        checkCancelled();
+        ffmpegWorkerBlobURL = URL.createObjectURL(new Blob([`import "${FFMPEG_WORKER_URL}";`], { type: 'text/javascript' }));
+        ffmpegCoreBlobURL = await fetchAsBlobURL(FFMPEG_CORE_URL, 'text/javascript', controller.signal, 'FFmpegコアJavaScript');
+        checkCancelled();
+        ffmpegWasmBlobURL = await fetchAsBlobURL(FFMPEG_WASM_URL, 'application/wasm', controller.signal, 'FFmpeg WASMコア');
+        checkCancelled();
+        engine = new module.FFmpeg();
+        ffmpegPendingEngine = engine;
+        engine.on('log', ({ message }) => {
+          if (typeof message !== 'string') return;
+          ffmpegLogLines.push(message);
+          if (ffmpegLogLines.length > 120) ffmpegLogLines.splice(0, ffmpegLogLines.length - 120);
+          if (ffmpegDiagnosticsBusy) updateMediaDiagnostics();
+          const timeMatch = message.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/);
+          if (timeMatch && exportDuration > 0) {
+            const seconds = Number(timeMatch[1]) * 3600 + Number(timeMatch[2]) * 60 + Number(timeMatch[3]);
+            ffmpegLastLogTime = seconds;
+            progress.value = Math.min(99, Math.max(Number(progress.value) || 0, seconds / exportDuration * 100));
+          }
+        });
+        engine.on('progress', ({ progress: ratio }) => {
+          if (Number.isFinite(ratio) && ratio >= 0) progress.value = Math.max(Number(progress.value) || 0, Math.min(99, ratio * 100));
+        });
+        await engine.load({
+          classWorkerURL: ffmpegWorkerBlobURL,
+          coreURL: ffmpegCoreBlobURL,
+          wasmURL: ffmpegWasmBlobURL
+        }, { signal: controller.signal });
+        checkCancelled();
+        ffmpegPendingEngine = null;
+        ffmpegEngine = engine;
+        ffmpegLoaded = true;
+        ffmpegDiagnosticResult = { engine: '初期化済み', message: 'FFmpeg.wasmの初期化が完了しました。' };
+        updateMediaDiagnostics();
+        setStatus('FFmpeg.wasmの準備が完了しました。動画の書き出しを開始します。');
+        return engine;
+      } catch (error) {
+        if (engine) { try { engine.terminate(); } catch (_) {} }
+        if (ffmpegPendingEngine === engine) ffmpegPendingEngine = null;
+        ffmpegLoaded = false;
+        ffmpegEngine = null;
+        revokeFFmpegBlobUrls();
+        if (ffmpegCancelRequested || controller.signal.aborted) throw new Error('FFmpeg.wasmの初期化はキャンセルされました。');
+        throw new Error('FFmpeg.wasmを起動できませんでした。HTTPSまたはlocalhostで開き、CDNへの接続を確認してください。 ' + (error?.message || error));
+      } finally {
+        if (ffmpegLoadAbortController === controller) ffmpegLoadAbortController = null;
+        ffmpegLoadingPromise = null;
+      }
+    })();
+    return ffmpegLoadingPromise;
+  }
+  async function createTitleOverlayPng() {
+    const output = getOutputDimensions();
+    const overlayCanvas = document.createElement('canvas');
+    overlayCanvas.width = output.width;
+    overlayCanvas.height = output.height;
+    const overlayCtx = overlayCanvas.getContext('2d');
+    if (!overlayCtx) throw new Error('タイトル用Canvasを作成できませんでした。');
+    const l = getTitleLayout(output.width, output.height);
+    if (l) {
+      if (plateInput.checked) {
+        roundRectPath(overlayCtx, l.centerX - l.boxW / 2, l.centerY - l.boxH / 2, l.boxW, l.boxH, 22 * l.scale);
+        overlayCtx.fillStyle = 'rgba(0,0,0,.40)';
+        overlayCtx.fill();
+      }
+      overlayCtx.font = l.font;
+      overlayCtx.textAlign = 'center';
+      overlayCtx.textBaseline = 'alphabetic';
+      overlayCtx.fillStyle = colorInput.value;
+      overlayCtx.shadowColor = 'rgba(0,0,0,.62)';
+      overlayCtx.shadowBlur = 10 * l.scale;
+      const firstY = l.centerY - l.totalHeight / 2 + l.fontSize * .82;
+      l.lines.forEach((line, i) => overlayCtx.fillText(line, l.centerX, firstY + i * l.lineHeight, l.maxTextWidth));
+    }
+    const blob = await new Promise((resolve, reject) => overlayCanvas.toBlob(value => value ? resolve(value) : reject(new Error('タイトル画像をPNG化できませんでした。')), 'image/png'));
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  function buildFFmpegFilterGraph(range, includeTitle) {
+    const { width: W, height: H } = getOutputDimensions();
+    const rect = getMainVideoRect(W, H);
+    const mainW = Math.max(2, Math.round(rect.w / 2) * 2);
+    const mainH = Math.max(2, Math.round(rect.h / 2) * 2);
+    const x = Math.round(rect.x / 2) * 2;
+    const y = Math.round(rect.y / 2) * 2;
+    const blur = Math.round(Number(blurInput.value) || 0);
+    const shade = clamp(Number(shadeInput.value) / 100, 0, 0.95);
+    const duration = Math.max(0.01, range.end - range.start);
+    const fade = getEffectiveFadeDuration(range);
+    const chains = [];
+    chains.push(`[0:v:0]trim=start=0:duration=${duration.toFixed(3)},setpts=PTS-STARTPTS,split=2[bgsrc][mainsrc]`);
+    let bg = `[bgsrc]scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}`;
+    if (blur > 0) bg += `,boxblur=${Math.max(1, blur)}:2`;
+    bg += ',setsar=1[bgscaled]';
+    chains.push(bg);
+    if (shade > 0) chains.push(`[bgscaled]drawbox=x=0:y=0:w=iw:h=ih:color=black@${shade.toFixed(3)}:t=fill[bg]`);
+    else chains.push('[bgscaled]null[bg]');
+    chains.push(`[mainsrc]scale=${mainW}:${mainH}:flags=lanczos,setsar=1[main]`);
+    chains.push(`[bg][main]overlay=x=${x}:y=${y}:shortest=1:format=auto[vbase]`);
+    let videoInput = '[vbase]';
+    if (includeTitle) {
+      chains.push('[vbase][1:v:0]overlay=0:0:shortest=1:format=auto[vtitle]');
+      videoInput = '[vtitle]';
+    }
+    if (fade > 0) {
+      chains.push(`${videoInput}fade=t=out:st=${Math.max(0, duration - fade).toFixed(3)}:d=${fade.toFixed(3)}:color=black,format=yuv420p[vout]`);
+    } else {
+      chains.push(`${videoInput}format=yuv420p[vout]`);
+    }
+    return { graph: chains.join(';'), duration, width: W, height: H, fade };
+  }
+  async function saveOutputBytes(bytes, suggestedName, saveHandle) {
+    if (saveHandle) {
+      const writable = await saveHandle.createWritable();
+      try {
+        const chunkSize = 8 * 1024 * 1024;
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          await writable.write(bytes.subarray(offset, Math.min(bytes.length, offset + chunkSize)));
+        }
+        await writable.close();
+      } catch (error) {
+        try { await writable.abort(error); } catch (_) {}
+        throw error;
+      }
+      return;
+    }
+    const blob = new Blob([bytes], { type: 'video/mp4' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = suggestedName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  }
+  async function startFFmpegExport() {
+    if (!sourceFile || !mediaReady || ffmpegExporting) return;
+    if (trimEditMode) {
+      setStatus('範囲編集中です。先に「範囲を確定」または「キャンセル」を実行してください。書き出しには確定済みの範囲だけを使用します。');
+      return;
+    }
+    const range = getTrimRange();
+    const duration = range.end - range.start;
+    if (!(duration > 0)) {
+      setStatus('終了時間は開始時間より後に設定してください。');
+      return;
+    }
+    const estimatedBytes = Math.ceil((getVideoBitrate() + (sourceHasAudio !== false ? AUDIO_BITRATE : 0)) * duration / 8);
+    // FFmpeg MEMFS, the copied input buffer and the final output buffer may
+    // coexist temporarily. Warn before allocating them, especially on mobile
+    // or low-memory laptops; this is a warning, not an artificial file limit.
+    const overlayBytes = titleInput.value.trim() ? getOutputDimensions().width * getOutputDimensions().height * 4 : 0;
+    const workingSetEstimate = sourceFile.size * 2 + estimatedBytes * 2 + overlayBytes;
+    const reportedMemoryGb = Number(navigator.deviceMemory) || 0;
+    const warningBudget = reportedMemoryGb > 0 && reportedMemoryGb <= 4 ? 384 : 768;
+    if (workingSetEstimate > warningBudget * 1024 * 1024) {
+      const accepted = window.confirm(
+        `書き出し時の一時メモリ使用量は概算 ${formatBytes(workingSetEstimate)} です。` +
+        `入力コピー・FFmpeg内部ファイル・出力バッファが同時に存在するため、ブラウザーが停止する可能性があります。` +
+        `短い範囲または低い出力設定に変更することを推奨します。続行しますか？`
+      );
+      if (!accepted) { setStatus('メモリ保護のため書き出しを開始しませんでした。'); return; }
+    }
+    const outputName = `${safeBaseName(titleInput.value || sourceFile.name.replace(/\.[^.]+$/, ''))}.mp4`;
+    if (ffmpegDiagnosticsBusy || ffmpegExportSavePickerBusy) return;
+    let saveHandle = null;
+    ffmpegExportSavePickerBusy = true;
+    startButton.disabled = true;
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        saveHandle = await window.showSaveFilePicker({
+          suggestedName: outputName,
+          types: [{ description: 'MP4動画', accept: { 'video/mp4': ['.mp4'] } }]
+        });
+      } catch (error) {
+        if (error?.name === 'AbortError') {
+          ffmpegExportSavePickerBusy = false;
+          updateExportUi(false);
+          setStatus('保存先の選択をキャンセルしました。');
+          return;
+        }
+        setStatus('保存先ダイアログを利用できないため、ブラウザーのダウンロード方式に切り替えます。');
+      }
+    }
+    ffmpegExportSavePickerBusy = false;
+    ffmpegCancelRequested = false;
+    beginFFmpegCancellationScope();
+    ffmpegLastLogTime = 0;
+    progress.value = 0;
+    progress.style.display = 'block';
+    updateExportUi(true);
+    pauseCurrentPlayback();
+
+    let engine = null;
+    let ffmpegLoadTask = null;
+    let inputPath = '';
+    let outputPath = '';
+    let titlePath = '';
+    let includeTitle = false;
+    try {
+      // Let the loader finish its abort-and-cleanup path before allowing a retry.
+      ffmpegLoadTask = ensureFFmpeg();
+      engine = await raceFFmpegCancellation(ffmpegLoadTask);
+      if (ffmpegCancelRequested) throw new Error('書き出しはキャンセルされました。');
+      const stamp = Date.now().toString(36);
+      inputPath = `/input_${stamp}.${makeSafeExtension(sourceFile.name)}`;
+      outputPath = `/output_${stamp}.mp4`;
+      titlePath = `/title_${stamp}.png`;
+      includeTitle = !!titleInput.value.trim();
+      const filterInfo = buildFFmpegFilterGraph(range, includeTitle);
+      exportDuration = filterInfo.duration;
+      const inputSize = formatBytes(sourceFile.size);
+      const memoryWarning = (sourceFile.size + estimatedBytes) > 512 * 1024 * 1024
+        ? ' 入力と出力の合計が512MBを超える見込みです。WASMのメモリ上限に達する可能性があるため、短い範囲での書き出しを推奨します。'
+        : '';
+      setStatus(`FFmpeg.wasmへ入力ファイルを転送しています（${inputSize}）。一時メモリ概算 ${formatBytes(workingSetEstimate)}。入力・タイトルデータは処理後に解放します。${memoryWarning}`);
+      let inputBytes = new Uint8Array(await raceFFmpegCancellation(sourceFile.arrayBuffer()));
+      if (ffmpegCancelRequested) throw new Error('書き出しはキャンセルされました。');
+      await raceFFmpegCancellation(engine.writeFile(inputPath, inputBytes));
+      inputBytes = null;
+      if (includeTitle) {
+        let titleBytes = await raceFFmpegCancellation(createTitleOverlayPng());
+        await raceFFmpegCancellation(engine.writeFile(titlePath, titleBytes));
+        titleBytes = null;
+      }
+      if (ffmpegCancelRequested) throw new Error('書き出しはキャンセルされました。');
+      // Input-side accurate seeking avoids decoding the whole source before the
+      // selected range. FFmpeg decodes from the nearest seek point and discards
+      // pre-roll when transcoding, while the filters operate on the trimmed zero-based segment.
+      const fpsText = String(Number((sourceFrameRate || 30).toFixed(3)));
+      const args = ['-hide_banner', '-y', '-ss', range.start.toFixed(3), '-i', inputPath];
+      if (includeTitle) args.push('-loop', '1', '-framerate', fpsText, '-i', titlePath);
+      args.push(
+        '-filter_complex', filterInfo.graph,
+        '-map', '[vout]',
+        '-map', '0:a:0?'
+      );
+      let audioFilter = `atrim=start=0:duration=${filterInfo.duration.toFixed(3)},asetpts=PTS-STARTPTS`;
+      if (filterInfo.fade > 0) audioFilter += `,afade=t=out:st=${Math.max(0, filterInfo.duration - filterInfo.fade).toFixed(3)}:d=${filterInfo.fade.toFixed(3)}`;
+      args.push('-af', audioFilter);
+      args.push(
+        '-t', filterInfo.duration.toFixed(3),
+        '-c:v', 'libx264',
+        '-preset', 'veryfast',
+        '-b:v', String(getVideoBitrate()),
+        '-maxrate', String(getVideoBitrate()),
+        '-bufsize', String(Math.max(getVideoBitrate() * 2, 8000000)),
+        '-pix_fmt', 'yuv420p',
+        '-r', fpsText,
+        '-fps_mode', 'cfr',
+        '-threads', '2',
+        '-movflags', '+faststart'
+      );
+      args.push('-c:a', 'aac', '-b:a', String(AUDIO_BITRATE), '-ar', '48000');
+      args.push(outputPath);
+      setStatus(`FFmpeg.wasmで合成・エンコード中：${filterInfo.width}×${filterInfo.height} ／ ${formatTimePrecise(range.start)}～${formatTimePrecise(range.end)} ／ 推定 ${formatBytes(estimatedBytes)}。`);
+      const exitCode = await raceFFmpegCancellation(engine.exec(args));
+      if (ffmpegCancelRequested) throw new Error('書き出しはキャンセルされました。');
+      if (exitCode !== 0) throw new Error(`FFmpegが終了コード ${exitCode} を返しました。入力コーデックまたはメモリ制限を確認してください。`);
+      // Release input and PNG data in MEMFS before materializing the final MP4.
+      if (inputPath) { try { await engine.deleteFile(inputPath); } catch (_) {} inputPath = ''; }
+      if (includeTitle && titlePath) { try { await engine.deleteFile(titlePath); } catch (_) {} titlePath = ''; }
+      progress.value = 100;
+      setStatus('エンコード完了。MP4データを保存しています…');
+      let outputData = await raceFFmpegCancellation(engine.readFile(outputPath));
+      const outputBytes = outputData instanceof Uint8Array ? outputData : new Uint8Array(outputData);
+      if (!outputBytes.byteLength) throw new Error('出力ファイルが空です。');
+      // readFile has returned an independent Uint8Array; delete the MEMFS copy
+      // before invoking the browser save dialog/download path.
+      if (outputPath) { try { await engine.deleteFile(outputPath); } catch (_) {} outputPath = ''; }
+      outputData = null;
+      // The media has been encoded; avoid offering a misleading stop action during final save.
+      stopButton.disabled = true;
+      setStatus('エンコード完了。保存先へ書き込んでいます…');
+      await saveOutputBytes(outputBytes, outputName, saveHandle);
+      setStatus(`書き出し完了：${outputName} ／ ${formatBytes(outputBytes.byteLength)} ／ MP4 H.264。音声は入力の先頭音声トラックが存在する場合にAACで収録します。`);
+    } catch (error) {
+      if (ffmpegCancelRequested) setStatus('書き出しを中止しました。FFmpegワーカーを停止しました。');
+      else setStatus('書き出しに失敗しました: ' + (error?.message || error));
+    } finally {
+      // Always remove temporary files from the FFmpeg virtual filesystem, including on failure.
+      if (engine && ffmpegEngine === engine) {
+        if (inputPath) { try { await engine.deleteFile(inputPath); } catch (_) {} }
+        if (outputPath) { try { await engine.deleteFile(outputPath); } catch (_) {} }
+        if (includeTitle && titlePath) { try { await engine.deleteFile(titlePath); } catch (_) {} }
+      }
+      await settleCancelledFFmpegLoad(ffmpegLoadTask);
+      progress.style.display = 'none';
+      progress.value = 0;
+      ffmpegExporting = false;
+      ffmpegCancelResolve = null;
+      ffmpegCancelPromise = null;
+      updateExportUi(false);
+    }
+  }
+  async function retryMediabunnyAnalysis() {
+    if (!sourceFile || ffmpegExporting || ffmpegDiagnosticsBusy) return;
+    const generation = ++mediaLoadGeneration;
+    mediabunnyInspectionError = '';
+    mediabunnyLoadError = null;
+    if (!mediabunnyApi) mediabunnyApiPromise = null;
+    try { pendingMediabunnyInput?.dispose?.(); } catch (_) {}
+    try { mediabunnyInput?.dispose?.(); } catch (_) {}
+    pendingMediabunnyInput = null;
+    mediabunnyInput = null;
+    mediabunnyCanvasSink = null;
+    mediabunnyCurrentCanvas = null;
+    mediaInspectionComplete = false;
+    setStatus('Mediabunnyのメディア解析を再試行しています…');
+    updateMediaDiagnostics();
+    try {
+      await inspectMediaFile(sourceFile, generation);
+      if (generation !== mediaLoadGeneration) return;
+      mediaInspectionComplete = true;
+      setLoadedState(true);
+    } catch (error) {
+      if (generation !== mediaLoadGeneration) return;
+      mediabunnyInspectionError = error?.message || String(error);
+      mediaInspectionComplete = true;
+      if (nativePlaybackAvailable && Number.isFinite(video.duration) && video.duration > 0 && video.videoWidth > 0 && video.videoHeight > 0) {
+        sourceDuration = video.duration;
+        sourceWidth = video.videoWidth;
+        sourceHeight = video.videoHeight;
+        sourceHasAudio = null;
+        initializeLoadedMedia('HTMLMediaElement');
+        setStatus('Mediabunnyを再解析できませんでした。ブラウザー標準デコーダーを継続します。 ' + mediabunnyInspectionError);
+      } else {
+        setStatus('Mediabunny解析を再試行しましたが失敗しました。FFmpeg互換性検査も利用できません。 ' + mediabunnyInspectionError);
+      }
+      updateMediaDiagnostics();
+    }
+  }
+  $('retryMediaAnalysis').addEventListener('click', retryMediabunnyAnalysis);
+
+  function setCodecDiagnosticBusy(busy) {
+    ffmpegDiagnosticsBusy = !!busy;
+    $('runCodecTest').disabled = !sourceFile || ffmpegDiagnosticsBusy || ffmpegExporting;
+    $('retryMediaAnalysis').disabled = !sourceFile || ffmpegDiagnosticsBusy || ffmpegExporting || (!!mediabunnyApi && !mediabunnyLoadError && mediaReady && !mediabunnyInspectionError);
+    $('copyMediaReport').disabled = !sourceFile;
+    startButton.disabled = ffmpegDiagnosticsBusy || ffmpegExporting || !mediaReady;
+    stopButton.disabled = !ffmpegDiagnosticsBusy && !ffmpegExporting;
+    if (ffmpegDiagnosticsBusy && !ffmpegExporting) stopButton.textContent = '診断を停止';
+    else stopButton.textContent = '書き出し停止';
+    fileInput.disabled = ffmpegDiagnosticsBusy || ffmpegExporting;
+    updateHistoryButtons();
+    updateMediaDiagnostics();
+  }
+  function parseFFmpegInputInfo(logText) {
+    const text = String(logText || '');
+    const durationMatch = text.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/i);
+    const duration = durationMatch
+      ? Number(durationMatch[1]) * 3600 + Number(durationMatch[2]) * 60 + Number(durationMatch[3])
+      : 0;
+    const lines = text.split(/\r?\n/);
+    // FFmpeg's null-output summary contains text such as "audio:0KiB" even
+    // for silent inputs. Inspect only the input stream listing before the
+    // Stream mapping section, and require an actual Stream #0:N Audio entry.
+    const inputSection = text.split(/\bStream mapping:/i, 1)[0];
+    const inputLines = inputSection.split(/\r?\n/);
+    const inputStreamLines = inputLines.filter(line => /^\s*Stream #0:\d+/.test(line));
+    const videoLine = inputStreamLines.find(line => /\bVideo:\s*/i.test(line)) || '';
+    const audioLine = inputStreamLines.find(line => /\bAudio:\s*/i.test(line)) || '';
+    const videoCodec = (videoLine.match(/\bVideo:\s*([^,\s]+)/i) || [])[1] || '';
+    const audioCodec = (audioLine.match(/\bAudio:\s*([^,\s]+)/i) || [])[1] || '';
+    const dimensions = (videoLine.match(/\b(\d{2,6})x(\d{2,6})\b/) || []);
+    const fpsMatch = videoLine.match(/([\d.]+)\s*fps\b/i);
+    const inputLine = lines.find(line => /Input #0,/i.test(line)) || '';
+    const formatMatch = inputLine.match(/Input #0,\s*(.*?)(?:,\s*from\s|,\s*from:|$)/i);
+    return {
+      duration,
+      width: Number(dimensions[1]) || 0,
+      height: Number(dimensions[2]) || 0,
+      frameRate: Number(fpsMatch?.[1]) || 30,
+      videoCodec,
+      audioCodec,
+      hasAudio: !!audioLine,
+      audioPresenceKnown: inputStreamLines.length > 0,
+      container: formatMatch?.[1]?.trim() || '不明',
+      videoLine,
+      audioLine
+    };
+  }
+  async function runFFmpegCompatibilityTest() {
+    if (!sourceFile || ffmpegExporting || ffmpegDiagnosticsBusy) return;
+    if (sourceFile.size > 512 * 1024 * 1024 && !window.confirm('このファイルは512MBを超えています。検査時にファイル全体をWASMメモリへコピーするため、ブラウザーがメモリ不足になる可能性があります。続行しますか？')) return;
+    ffmpegCancelRequested = false;
+    ffmpegDownloadProgressLabel = '';
+    ffmpegLogLines = [];
+    ffmpegDiagnosticResult = null;
+    beginFFmpegCancellationScope();
+    setCodecDiagnosticBusy(true);
+    setStatus('FFmpeg互換性検査を準備しています…');
+    let engine = null;
+    let ffmpegLoadTask = null;
+    let inputPath = '';
+    let logCapture = '';
+    let inputProbeLog = '';
+    let inputLogHandler = null;
+    let encoderSupport = { h264: false, aac: false };
+    let encoderLogHandler = null;
+    try {
+      ffmpegLoadTask = ensureFFmpeg();
+      engine = await raceFFmpegCancellation(ffmpegLoadTask);
+      const token = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`;
+      inputPath = `/diagnostic_${token}.${makeSafeExtension(sourceFile.name)}`;
+      setStatus(`互換性検査用ファイルをFFmpeg.wasmへ転送しています（${formatBytes(sourceFile.size)}）。`);
+      let inputBytes = new Uint8Array(await raceFFmpegCancellation(sourceFile.arrayBuffer()));
+      await raceFFmpegCancellation(engine.writeFile(inputPath, inputBytes));
+      inputBytes = null;
+      if (ffmpegCancelRequested) throw new Error('検査はキャンセルされました。');
+
+      setStatus('入力映像の形式・コーデック・先頭フレームを検査しています…');
+      inputLogHandler = ({ message }) => { if (typeof message === 'string') inputProbeLog += message + '\n'; };
+      engine.on('log', inputLogHandler);
+      const videoExit = await raceFFmpegCancellation(engine.exec([
+        '-hide_banner','-loglevel','info','-threads','2','-i',inputPath,
+        '-map','0:v:0','-frames:v','1','-f','null','-'
+      ]));
+      try { engine.off('log', inputLogHandler); } catch (_) {}
+      inputLogHandler = null;
+      if (videoExit !== 0) throw new Error(`入力映像のデコードに失敗しました（終了コード ${videoExit}）。このFFmpegコアにデコーダーがないか、入力ストリームに破損があります。`);
+      const probed = parseFFmpegInputInfo(inputProbeLog);
+      const hasValidVideoProbe = probed.duration > 0 && probed.width > 0 && probed.height > 0;
+      if (!mediaReady && !hasValidVideoProbe) {
+        throw new Error('FFmpegは先頭映像を処理しましたが、入力の尺・解像度を確定できませんでした。破損ファイルや特殊な可変長コンテナの可能性があります。');
+      }
+      const detectedAudio = probed.audioPresenceKnown ? probed.hasAudio : sourceHasAudio === true;
+      if (probed.audioPresenceKnown) sourceHasAudio = probed.hasAudio;
+      if (probed.audioCodec) sourceAudioCodec = probed.audioCodec;
+      if (!mediaReady && hasValidVideoProbe) {
+        sourceDuration = probed.duration;
+        sourceWidth = probed.width;
+        sourceHeight = probed.height;
+        sourceFrameRate = clamp(probed.frameRate || 30, 1, 240);
+        sourceHasAudio = detectedAudio;
+        sourceVideoCodec = probed.videoCodec || sourceVideoCodec;
+        sourceAudioCodec = probed.audioCodec || '';
+        sourceContainerMime = `FFmpeg probe: ${probed.container}`;
+        sourceVideoCanDecode = true;
+        mediabunnyInspectionError = 'Mediabunny/ブラウザーでのプレビュー非対応。FFmpegによる解析・書き出し経路を使用します。';
+        if (!resolutionManuallyChanged) resolutionInput.value = getAutoResolution();
+        initializeLoadedMedia('FFmpeg Probe');
+        setLoadedState(true);
+      } else if (sourceHasAudio == null) {
+        sourceHasAudio = detectedAudio;
+      }
+      if (!detectedAudio) {
+        sourceAudioCodec = '';
+        sourceAudioCodecParameters = '';
+        sourceAudioInternalCodecId = '';
+        sourceAudioSampleRate = 0;
+        sourceAudioChannels = 0;
+        sourceAudioCanDecode = false;
+      }
+      let audioResult = !detectedAudio ? '音声トラックなし（正常）' : '音声ストリーム未検査';
+      if (detectedAudio) {
+        setStatus('入力音声のデコードを検査しています…');
+        const audioExit = await raceFFmpegCancellation(engine.exec([
+          '-hide_banner','-v','error','-threads','2','-i',inputPath,
+          '-map','0:a:0','-t','0.25','-f','null','-'
+        ]));
+        if (audioExit !== 0) throw new Error(`入力音声のデコードに失敗しました（終了コード ${audioExit}）。音声コーデックまたは音声ストリームを確認してください。`);
+        audioResult = '音声デコード成功';
+      }
+
+      setStatus('出力エンコーダー（H.264 / AAC）を検査しています…');
+      encoderLogHandler = ({ message }) => { if (typeof message === 'string') logCapture += message + '\n'; };
+      engine.on('log', encoderLogHandler);
+      const encoderExit = await raceFFmpegCancellation(engine.exec(['-hide_banner','-encoders']));
+      try { engine.off('log', encoderLogHandler); } catch (_) {}
+      encoderLogHandler = null;
+      if (encoderExit !== 0) throw new Error(`エンコーダー一覧の取得に失敗しました（終了コード ${encoderExit}）。`);
+      encoderSupport.h264 = /\blibx264\b/.test(logCapture);
+      encoderSupport.aac = /\baac\b/.test(logCapture);
+      if (!encoderSupport.h264 || !encoderSupport.aac) {
+        throw new Error(`出力エンコーダーが不足しています。H.264 libx264: ${encoderSupport.h264 ? 'あり' : 'なし'}、AAC: ${encoderSupport.aac ? 'あり' : 'なし'}。このビルドでは現在のMP4出力設定を実行できません。`);
+      }
+      ffmpegDiagnosticResult = {
+        engine: '互換性検査済み',
+        message: `互換性検査成功：${probed.container}／${probed.videoCodec || '映像'} ${probed.width || sourceWidth}×${probed.height || sourceHeight}／入力映像デコード成功／${audioResult}／出力 H.264 (libx264)・AAC エンコーダー確認済み。${canPreviewMedia() ? 'プレビュー利用可能。' : 'プレビュー非対応のため数値でトリミングしてください。'}実際の書き出しは選択範囲・メモリ・入力ファイルの状態にも依存します。`
+      };
+      setStatus('FFmpeg互換性検査に成功しました。選択した入力動画をデコードでき、H.264/AACの出力エンコーダーも利用可能です。');
+    } catch (error) {
+      const message = error?.message || String(error);
+      ffmpegDiagnosticResult = { engine: ffmpegLoaded ? '初期化済み' : '検査失敗', message: `互換性検査失敗：${message}` };
+      setStatus(`FFmpeg互換性検査に失敗しました: ${message}`);
+    } finally {
+      if (inputLogHandler && engine) { try { engine.off('log', inputLogHandler); } catch (_) {} }
+      if (encoderLogHandler && engine) { try { engine.off('log', encoderLogHandler); } catch (_) {} }
+      if (engine && ffmpegEngine === engine && inputPath) { try { await engine.deleteFile(inputPath); } catch (_) {} }
+      await settleCancelledFFmpegLoad(ffmpegLoadTask);
+      ffmpegCancelResolve = null;
+      ffmpegCancelPromise = null;
+      ffmpegCancelRequested = false;
+      setCodecDiagnosticBusy(false);
+      updateMediaDiagnostics();
+    }
+  }
+  $('runCodecTest').addEventListener('click', runFFmpegCompatibilityTest);
+
+  startButton.addEventListener('click', startFFmpegExport);
+  stopButton.addEventListener('click', () => {
+    if (ffmpegDiagnosticsBusy && !ffmpegExporting) {
+      ffmpegCancelRequested = true;
+      if (ffmpegLoadAbortController) { try { ffmpegLoadAbortController.abort(); } catch (_) {} }
+      if (ffmpegCancelResolve) ffmpegCancelResolve();
+      if (ffmpegEngine) {
+        const activeEngine = ffmpegEngine;
+        ffmpegEngine = null;
+        ffmpegLoaded = false;
+        try { activeEngine.terminate(); } catch (_) {}
+        revokeFFmpegBlobUrls();
+      } else if (ffmpegPendingEngine) {
+        const pendingEngine = ffmpegPendingEngine;
+        ffmpegPendingEngine = null;
+        try { pendingEngine.terminate(); } catch (_) {}
+      }
+      ffmpegDiagnosticResult = { engine: '検査中断', message: 'FFmpeg互換性検査を中断しました。' };
+      setStatus('FFmpeg互換性検査を中断しました。');
+      updateMediaDiagnostics();
+      return;
+    }
+    if (!ffmpegExporting) return;
+    ffmpegCancelRequested = true;
+    // During the first-time core download, abort the fetch and let ensureFFmpeg
+    // dispose of partially-created Blob URLs. Do not revoke URLs mid-load.
+    if (ffmpegLoadAbortController) {
+      try { ffmpegLoadAbortController.abort(); } catch (_) {}
+    }
+    if (ffmpegCancelResolve) ffmpegCancelResolve();
+    if (ffmpegEngine) {
+      const activeEngine = ffmpegEngine;
+      ffmpegEngine = null;
+      ffmpegLoaded = false;
+      try { activeEngine.terminate(); } catch (_) {}
+      revokeFFmpegBlobUrls();
+    } else if (ffmpegPendingEngine) {
+      const pendingEngine = ffmpegPendingEngine;
+      ffmpegPendingEngine = null;
+      try { pendingEngine.terminate(); } catch (_) {}
+      // The loader owns Blob URL cleanup while initialization is unwinding.
+    }
+    setStatus('FFmpeg.wasmの停止を要求しました。処理を中断しています…');
+  });
+
+  $('reset').addEventListener('click', () => {
+    trimEditMode = false;
+    trimDraftRange = null;
+    titleInput.value = '';
+    titleXInput.value = '50'; titleYInput.value = '10.5';
+    videoXInput.value = '50'; videoYInput.value = '50';
+    editModeInput.value = 'video';
+    blurInput.value = 24;
+    scaleInput.value = 94;
+    shadeInput.value = 30;
+    sizeInput.value = 58;
+    colorInput.value = '#ffffff';
+    plateInput.checked = true;
+    fadeOutEnabledInput.checked = false;
+    fadeOutDurationInput.value = '2';
+    updateLabels();
+    resolutionManuallyChanged = false;
+    resolutionInput.value = getPreviewWidth() ? getAutoResolution() : '1080';
+    qualityInput.value = '1.5';
+    committedTrimRange = null;
+    trimStartInput.value = '0.00';
+    trimEndInput.value = getMediaDuration() > 0 ? getMediaDuration().toFixed(2) : '0';
+    normalizeTrimRange();
+    updateTrimEditUI();
+    updateLabels();
+    setCanvasResolution();
+    setStatus('設定を初期値に戻しました。');
+    commitEditorHistory();
+  });
+
+  // Desktop keyboard workflow. Native typing and browser shortcuts are left untouched in inputs.
+  function isTextEntryTarget(target) {
+    return !!(target && target.closest && target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]'));
+  }
+  function nudgeSelectedObject(dx, dy) {
+    const step = 0.5;
+    if (editModeInput.value === 'video') {
+      videoXInput.value = String(clamp(Number(videoXInput.value) + dx * step, 0, 100));
+      videoYInput.value = String(clamp(Number(videoYInput.value) + dy * step, 0, 100));
+    } else {
+      titleXInput.value = String(clamp(Number(titleXInput.value) + dx * step, 0, 100));
+      titleYInput.value = String(clamp(Number(titleYInput.value) + dy * step, 0, 100));
+    }
+    updateLabels();
+    drawFrameAndCapture();
+    commitEditorHistory();
+  }
+  function seekByKeyboard(delta) {
+    if (!sourceFile || !getMediaDuration()) return;
+    const range = getPlaybackRange();
+    const target = clamp(getMediaCurrentTime() + delta, range.start, range.end);
+    seekToTime(target).catch(error => setStatus(error.message));
+  }
+  function jumpToTrimBoundary(which) {
+    if (!sourceFile) return;
+    const range = getDisplayedTrimRange();
+    seekToTime(which === 'start' ? range.start : range.end).catch(error => setStatus(error.message));
+  }
+  const shortcutDialog = $('shortcutDialog');
+  $('showShortcuts').addEventListener('click', () => shortcutDialog.showModal());
+  $('closeShortcuts').addEventListener('click', () => shortcutDialog.close());
+  shortcutDialog.addEventListener('click', event => {
+    if (event.target === shortcutDialog) shortcutDialog.close();
+  });
+  window.addEventListener('keydown', event => {
+    const target = event.target;
+    const typing = isTextEntryTarget(target);
+    const modifier = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+
+    if (key === 'escape') {
+      guideDragState = null;
+      if (shortcutDialog.open) shortcutDialog.close();
+      else if (trimEditMode) finishTrimEditMode(false);
+      return;
+    }
+    if (key === 'enter' && trimEditMode && !event.isComposing) {
+      event.preventDefault();
+      if (typing && target && typeof target.blur === 'function') target.blur();
+      finishTrimEditMode(true);
+      return;
+    }
+    if (typing) return;
+
+    if (modifier && key === 'z' && !event.altKey) {
+      event.preventDefault();
+      if (event.shiftKey) redoEditorChange(); else undoEditorChange();
+      return;
+    }
+    if (modifier && key === 'y') {
+      event.preventDefault();
+      redoEditorChange();
+      return;
+    }
+    if (modifier && event.shiftKey && key === 'e') {
+      event.preventDefault();
+      if (!startButton.disabled) startButton.click();
+      return;
+    }
+    if (key === '?' || (key === '/' && event.shiftKey)) {
+      event.preventDefault();
+      if (!shortcutDialog.open) shortcutDialog.showModal();
+      return;
+    }
+    if (ffmpegExporting) return;
+    if (key === ' ' && !target.closest('button, a')) {
+      event.preventDefault();
+      if (!playButton.disabled) playButton.click();
+      return;
+    }
+    if (key === 'arrowleft' || key === 'arrowright') {
+      if (modifier) {
+        event.preventDefault();
+        const sign = key === 'arrowleft' ? -1 : 1;
+        const multiplier = event.shiftKey ? 5 : 1;
+        nudgeSelectedObject(sign * multiplier, 0);
+        return;
+      }
+      if (event.altKey) return;
+      event.preventDefault();
+      seekByKeyboard((key === 'arrowleft' ? -1 : 1) * (event.shiftKey ? 5 : 1));
+      return;
+    }
+    if (key === 'arrowup' || key === 'arrowdown') {
+      if (modifier) {
+        event.preventDefault();
+        const sign = key === 'arrowup' ? -1 : 1;
+        nudgeSelectedObject(0, sign * (event.shiftKey ? 5 : 1));
+      }
+      return;
+    }
+    if (key === 'home') {
+      event.preventDefault();
+      jumpToTrimBoundary('start');
+      return;
+    }
+    if (key === 'end') {
+      event.preventDefault();
+      jumpToTrimBoundary('end');
+      return;
+    }
+    if (key === 'i') {
+      if (!timelineSetStart.disabled) setTrimPointFromCurrent('start');
+      return;
+    }
+    if (key === 'o') {
+      if (!timelineSetEnd.disabled) setTrimPointFromCurrent('end');
+      return;
+    }
+    if (key === 'v') {
+      activateEditorTab('video');
+      editModeInput.value = 'video';
+      syncModeButtons();
+      updatePositionGuides();
+      return;
+    }
+    if (key === 't') {
+      activateEditorTab('title');
+      editModeInput.value = 'title';
+      syncModeButtons();
+      updatePositionGuides();
+      return;
+    }
+  });
+
+  // Commit a single undo step after a control interaction completes.
+  historyIds.forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    if (id === 'trimStart' || id === 'trimEnd') {
+      el.addEventListener('change', () => { if (!trimEditMode) commitEditorHistory(); });
+    } else {
+      el.addEventListener('change', commitEditorHistory);
+    }
+  });
+  resetEditorHistory();
+
+  updateLabels();
+  updateTrimEditUI();
+  setCanvasResolution();
+  updateTimelineUI();
+  updateMediaDiagnostics();
+  window.addEventListener('resize', () => updatePreviewShellSize(canvas.width, canvas.height));
+  drawFrame();
+  updatePositionGuides();
+  window.addEventListener('beforeunload', () => {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    if (previewRafId) cancelAnimationFrame(previewRafId);
+    if (videoFrameCallbackId !== null && typeof video.cancelVideoFrameCallback === 'function') {
+      try { video.cancelVideoFrameCallback(videoFrameCallbackId); } catch (_) {}
+    }
+    if (ffmpegEngine) { try { ffmpegEngine.terminate(); } catch (_) {} }
+    if (ffmpegPendingEngine) { try { ffmpegPendingEngine.terminate(); } catch (_) {} }
+    try { pendingMediabunnyInput?.dispose?.(); } catch (_) {}
+    try { mediabunnyInput?.dispose?.(); } catch (_) {}
+    if (ffmpegWorkerBlobURL) URL.revokeObjectURL(ffmpegWorkerBlobURL);
+    if (ffmpegCoreBlobURL) URL.revokeObjectURL(ffmpegCoreBlobURL);
+    if (ffmpegWasmBlobURL) URL.revokeObjectURL(ffmpegWasmBlobURL);
+  });
+})();
+</script>
+</body>
+</html>
