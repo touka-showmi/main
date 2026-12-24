@@ -5,6 +5,7 @@
     "subtitle": "使いたいツールを選択してください。",
     "showPath": true,
     "mobileRows": 2,
+    "collapsedSections": [],
     "sectionOrder": [
       "recent",
       "tools2",

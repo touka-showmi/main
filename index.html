@@ -56,10 +56,14 @@
     .list-summary { margin: -12px 0 6px; color: var(--muted); font-size: .8rem; text-align: right; }
     .recent-empty { color: var(--muted); font-size: .82rem; line-height: 1.5; padding: 8px 2px 2px; }
     .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; }
+    .section-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .section-toggle:focus-visible { outline: 2px solid #7c9cff; outline-offset: 4px; border-radius: 4px; }
     h2 { font-size: 1rem; margin: 0; font-weight: 700; color: #dce5ff; }
     .heading-meta { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
     .section-count { font-size: .82rem; color: var(--muted); white-space: nowrap; }
     .scroll-cue { display: none; color: #9ba9c6; font-size: .7rem; white-space: nowrap; }
+    .collapse-indicator { color: var(--muted); font-size: 1.15rem; line-height: 1; transition: transform .15s ease; }
+    .section-toggle[aria-expanded="false"] .collapse-indicator { transform: rotate(-90deg); }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
@@ -254,9 +258,13 @@
     const DEFAULT_SECTION_ORDER = ["recent", "tools", "Archive"];
     const baseURL = new URL("./", location.href);
     const cacheKey = `program-launcher-index-v2:${baseURL.pathname}`;
+    const sectionStateKey = `program-launcher-section-state-v1:${baseURL.pathname}`;
     let allPrograms = [];
     let installPrompt = null;
     let currentSettings = {};
+    let settingsReady = false;
+    let sectionOverrides = new Map();
+    let sectionContentId = 0;
 
     const $ = (id) => document.getElementById(id);
 
@@ -533,6 +541,50 @@
       } catch { return []; }
     }
 
+    function loadSectionOverrides() {
+      try {
+        const stored = JSON.parse(localStorage.getItem(sectionStateKey) || "null");
+        if (!stored || typeof stored !== "object" || !stored.sections ||
+            typeof stored.sections !== "object" || Array.isArray(stored.sections)) return new Map();
+        return new Map(Object.entries(stored.sections).filter(([, collapsed]) => typeof collapsed === "boolean"));
+      } catch { return new Map(); }
+    }
+
+    function persistSectionOverrides() {
+      try {
+        localStorage.setItem(sectionStateKey, JSON.stringify({ sections: Object.fromEntries(sectionOverrides) }));
+      } catch { /* ストレージ無効時も現在の画面状態は維持する */ }
+    }
+
+    function saveSectionStates() {
+      for (const section of document.querySelectorAll("#sections > .list-section")) {
+        const toggle = section.querySelector(".section-toggle");
+        const key = section.dataset.sectionKey;
+        if (toggle && key) sectionOverrides.set(key, toggle.getAttribute("aria-expanded") !== "true");
+      }
+      persistSectionOverrides();
+    }
+
+    function rememberUninitializedSectionStates() {
+      if (!settingsReady) return;
+      let changed = false;
+      for (const section of document.querySelectorAll("#sections > .list-section")) {
+        const toggle = section.querySelector(".section-toggle");
+        const key = section.dataset.sectionKey;
+        if (toggle && key && !sectionOverrides.has(key)) {
+          sectionOverrides.set(key, toggle.getAttribute("aria-expanded") !== "true");
+          changed = true;
+        }
+      }
+      if (changed) persistSectionOverrides();
+    }
+
+    function isSectionCollapsed(key) {
+      if (sectionOverrides.has(key)) return sectionOverrides.get(key);
+      const defaults = currentSettings.collapsedSections;
+      return Array.isArray(defaults) && defaults.some(item => typeof item === "string" && item.trim() === key);
+    }
+
     function rememberOpened(program) {
       try {
         const stored = JSON.parse(localStorage.getItem(OPENED_KEY) || "[]");
@@ -651,7 +703,11 @@
       const heading = document.createElement("div");
       heading.className = "section-heading";
       const title = document.createElement("h2");
-      title.textContent = titleText;
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "section-toggle";
+      toggle.append(document.createTextNode(titleText));
+      title.append(toggle);
       const meta = document.createElement("div");
       meta.className = "heading-meta";
       const count = document.createElement("span");
@@ -662,8 +718,27 @@
       cue.setAttribute("aria-hidden", "true");
       cue.textContent = "横にスワイプ →";
       meta.append(count, cue);
+      const indicator = document.createElement("span");
+      indicator.className = "collapse-indicator";
+      indicator.setAttribute("aria-hidden", "true");
+      indicator.textContent = "⌄";
+      toggle.append(indicator);
+
+      const content = document.createElement("div");
+      content.className = "section-content";
+      content.id = `section-content-${++sectionContentId}`;
+      const collapsed = isSectionCollapsed(key);
+      toggle.setAttribute("aria-expanded", String(!collapsed));
+      toggle.setAttribute("aria-controls", content.id);
+      content.hidden = collapsed;
+      toggle.addEventListener("click", () => {
+        const nextCollapsed = toggle.getAttribute("aria-expanded") === "true";
+        toggle.setAttribute("aria-expanded", String(!nextCollapsed));
+        content.hidden = nextCollapsed;
+        saveSectionStates();
+      });
       heading.append(title, meta);
-      section.append(heading);
+      section.append(heading, content);
       return section;
     }
 
@@ -679,12 +754,12 @@
         const grid = document.createElement("div");
         grid.className = "grid";
         for (const program of recent) grid.append(makeCard(program));
-        section.append(grid);
+        section.querySelector(".section-content").append(grid);
       } else {
         const empty = document.createElement("div");
         empty.className = "recent-empty";
         empty.textContent = "プログラムを開くと、ここに表示されます。";
-        section.append(empty);
+        section.querySelector(".section-content").append(empty);
       }
       return section;
     }
@@ -696,7 +771,7 @@
         const grid = document.createElement("div");
         grid.className = "grid";
         for (const program of items) grid.append(makeCard(program));
-        section.append(grid);
+        section.querySelector(".section-content").append(grid);
         sections.push(section);
       }
       return sections;
@@ -725,6 +800,7 @@
         return;
       }
       host.append(...ordered);
+      rememberUninitializedSectionStates();
     }
     $("search").addEventListener("input", render);
 
@@ -808,6 +884,7 @@
     }
 
     async function init() {
+      sectionOverrides = loadSectionOverrides();
       // 以前に取得した一覧を先に表示し、通信完了を待たせない。
       const previous = cachedPrograms();
       if (previous.length) {
@@ -831,14 +908,18 @@
         config = configResult.config;
         applySettings(config.settings || {}, true);
         definitions = Array.isArray(config.programs) ? config.programs : [];
-        if (!previous.length && definitions.length) {
-          // GitHub APIを待つ間も、JSONの登録項目だけ先に表示できる。
-          allPrograms = mergePrograms([], definitions);
-          render();
-        }
       } else if (navigator.onLine) {
         // JSONが削除・未配置でも、以前の表示設定が残ってしまわないよう初期値へ戻す。
         applySettings({}, true);
+      }
+      settingsReady = true;
+      if (previous.length) {
+        allPrograms = mergePrograms(previous, definitions);
+        render();
+      } else if (definitions.length) {
+        // GitHub APIを待つ間も、JSONの登録項目だけ先に表示できる。
+        allPrograms = mergePrograms([], definitions);
+        render();
       }
 
       const discoveryResult = await discoveryPromise;
