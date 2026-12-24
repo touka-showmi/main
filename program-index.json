@@ -5,8 +5,8 @@
     "subtitle": "使いたいツールを選択してください。",
     "showPath": true,
     "sectionOrder": [
-      "tools2",
       "recent",
+      "tools2",
       "tools",
       "Archive"
     ]
