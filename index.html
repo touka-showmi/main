@@ -589,6 +589,10 @@
 
     function isSectionCollapsed(key) {
       if (sectionOverrides.has(key)) return sectionOverrides.get(key);
+      const openSections = currentSettings.openSections;
+      if (Array.isArray(openSections)) {
+        return !openSections.some(item => typeof item === "string" && item.trim().toLocaleLowerCase("ja") === String(key).trim().toLocaleLowerCase("ja"));
+      }
       const defaults = currentSettings.collapsedSections;
       return Array.isArray(defaults) && defaults.some(item => typeof item === "string" && item.trim() === key);
     }

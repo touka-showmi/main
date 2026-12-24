@@ -23,7 +23,8 @@ HTMLファイルはGitHubリポジトリから自動検出します。`program-i
     "subtitle": "自分用のHTMLツール一覧",
     "showPath": true,
     "mobileRows": 2,
-    "collapsedSections": ["Archive"],
+    "openSections": ["recent", "tools", "Archive"],
+    "collapsedSections": [],
     "sectionOrder": ["recent", "tools", "Archive"]
   },
   "programs": [
@@ -64,7 +65,8 @@ HTMLファイルはGitHubリポジトリから自動検出します。`program-i
 - `description` は説明文です。
 - `showPath` を `false` にするとカード内のファイルパスを非表示にできます。
 - `settings.mobileRows` はスマートフォンの横スクロールレールの段数です。1〜4の整数を指定でき、省略時は2段になります。5以上は4段に制限され、PCのグリッド表示には影響しません。
-- `settings.collapsedSections` にセクション名の配列を指定すると、ローカル状態が未保存のセクションを折りたたみます（例: `["Archive"]`、最近使った項目は `"recent"`）。ユーザーが開閉した状態はブラウザー内に保存され、次回以降はJSONの初期値より優先されます。保存データを消すとJSONの初期値に戻ります。
+- `settings.openSections` に初期展開するセクション名の配列を指定できます（例: `["recent", "tools", "Archive"]`）。配列に含まれないセクションは初回から折りたたみます。
+- `settings.collapsedSections` にセクション名の配列を指定する従来方式も利用できます。`openSections` が指定されている場合はそちらが優先されます。ユーザーが開閉した状態はブラウザー内に保存され、次回以降はJSONの初期値より優先されます。保存データを消すとJSONの初期値に戻ります。
 
 ### 自動推測できる用途（JSON未登録時）
 
