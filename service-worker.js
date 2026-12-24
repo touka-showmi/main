@@ -57,7 +57,20 @@ async function networkFirst(request) {
     const saved = await caches.match(request, { ignoreSearch: isLauncher });
     if (saved) return saved;
     const offlinePage = await caches.match(new URL("./offline.html", self.registration.scope).href);
-    if (request.mode === "navigate" && offlinePage) return offlinePage;
+    if (request.mode === "navigate" && offlinePage) {
+      const launcherURL = new URL("index.html", self.registration.scope).href;
+      const html = (await offlinePage.text()).replace(
+        'href="./index.html"',
+        `href="${launcherURL}"`
+      );
+      const headers = new Headers(offlinePage.headers);
+      headers.delete("content-length");
+      return new Response(html, {
+        status: offlinePage.status,
+        statusText: offlinePage.statusText,
+        headers
+      });
+    }
     throw error;
   }
 }
