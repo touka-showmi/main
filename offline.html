@@ -8,7 +8,7 @@
   <style>
     body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0b1020;color:#edf2ff;font-family:system-ui,sans-serif}
     main{max-width:520px;padding:28px;border:1px solid #2b3550;border-radius:18px;background:#121a2b;line-height:1.7}
-    h1{font-size:1.5rem;margin-top:0}p{color:#bac5dc}a{color:#aebfff}
+    h1{font-size:1.5rem;margin-top:0}p{color:#bac5dc}.actions{display:flex;gap:8px;margin-top:18px}a,button{box-sizing:border-box;min-height:40px;padding:9px 12px;border:1px solid #4f5f84;border-radius:10px;background:#1b2540;color:#aebfff;text-decoration:none;font:inherit;cursor:pointer}
   </style>
 </head>
 <body>
@@ -16,7 +16,15 @@
     <h1>オフラインです</h1>
     <p>このページはまだ端末に保存されていないか、保存データが消去されています。</p>
     <p>オンラインに戻ってランチャーを開き、対象のHTMLページを一度表示してから、もう一度お試しください。</p>
-    <p><a href="./">ランチャーへ戻る</a></p>
+    <div class="actions">
+      <a href="./index.html">ランチャーへ戻る</a>
+      <button type="button" id="retryButton">もう一度接続する</button>
+    </div>
+    <script>
+      document.getElementById("retryButton").addEventListener("click", function () {
+        location.reload();
+      });
+    </script>
   </main>
 </body>
 </html>

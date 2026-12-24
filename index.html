@@ -132,6 +132,8 @@
     .tag { display: inline-flex; align-self: flex-start; max-width: 100%; padding: 3px 7px; margin-bottom: 5px; border-radius: 999px; background: rgba(255,255,255,.08); color: #dfe6f8; font-size: .68rem; line-height: 1.35; overflow-wrap: anywhere; }
     .empty, .error { padding: 22px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); line-height: 1.6; }
     .error { border-color: rgba(255, 119, 119, .3); color: #ffabab; }
+    .error-actions { display: flex; gap: 8px; margin-top: 14px; }
+    .error-actions .action-button { border: 1px solid var(--line); }
     footer { border-top: 1px solid var(--line); color: #7e8aa4; margin-top: 44px; padding-top: 18px; font-size: .8rem; line-height: 1.6; }
     [hidden] { display: none !important; }
     .hide-path .path { display: none; }
@@ -283,6 +285,11 @@
     }
     window.addEventListener("online", setNetworkStatus);
     window.addEventListener("offline", setNetworkStatus);
+    let retryInitTimer = null;
+    window.addEventListener("online", () => {
+      clearTimeout(retryInitTimer);
+      retryInitTimer = setTimeout(() => init(), 300);
+    });
     setNetworkStatus();
 
     window.addEventListener("beforeinstallprompt", (event) => {
@@ -898,7 +905,25 @@
       $("sections").replaceChildren();
       const error = document.createElement("div");
       error.className = "error";
-      error.textContent = message;
+
+      const text = document.createElement("div");
+      text.textContent = message;
+      const actions = document.createElement("div");
+      actions.className = "error-actions";
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "action-button";
+      retry.textContent = "もう一度読み込む";
+      retry.addEventListener("click", () => {
+        retry.disabled = true;
+        retry.textContent = "読み込み中…";
+        init().finally(() => {
+          retry.disabled = false;
+          retry.textContent = "もう一度読み込む";
+        });
+      });
+      actions.append(retry);
+      error.append(text, actions);
       $("sections").append(error);
     }
 
