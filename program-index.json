@@ -21,6 +21,17 @@
       "icon": "🎛️",
       "category": "tools",
       "order": 1
+    },
+    {
+      "title": "Pro-RACK FX Studio",
+      "description": "Pro用の高性能ミキサー。ローカルで動作し、オフライン動作も実現します。",
+      "color": "#F59E0B",
+      "textColor": "#ffffff",
+      "icon": "🎛️",
+      "category": "tools",
+      "file": "tools2/PRO-RACK.html",
+      "section": "tools2",
+      "order": 1
     }
   ]
 }
