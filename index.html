@@ -268,13 +268,15 @@
     const DEFAULT_SECTION_ORDER = ["recent", "tools", "Archive"];
     const baseURL = new URL("./", location.href);
     const cacheKey = `program-launcher-index-v2:${baseURL.pathname}`;
-    const sectionStateKey = `program-launcher-section-state-v1:${baseURL.pathname}`;
+    const sectionStateKey = `program-launcher-section-state-v2:${baseURL.pathname}`;
+    const legacySectionStateKey = `program-launcher-section-state-v1:${baseURL.pathname}`;
     let allPrograms = [];
     let installPrompt = null;
     let currentSettings = {};
-    let settingsReady = false;
     let sectionOverrides = new Map();
     let sectionContentId = 0;
+    let initPromise = null;
+    let legacySectionStateLoaded = false;
 
     const $ = (id) => document.getElementById(id);
 
@@ -613,12 +615,20 @@
       } catch { return []; }
     }
 
-    function loadSectionOverrides() {
+    function readSectionOverrides(key) {
       try {
-        const stored = JSON.parse(localStorage.getItem(sectionStateKey) || "null");
+        const stored = JSON.parse(localStorage.getItem(key) || "null");
         if (!stored || typeof stored !== "object" || !stored.sections ||
             typeof stored.sections !== "object" || Array.isArray(stored.sections)) return new Map();
         return new Map(Object.entries(stored.sections).filter(([, collapsed]) => typeof collapsed === "boolean"));
+      } catch { return new Map(); }
+    }
+
+    function loadSectionOverrides() {
+      try {
+        if (localStorage.getItem(sectionStateKey) !== null) return readSectionOverrides(sectionStateKey);
+        legacySectionStateLoaded = localStorage.getItem(legacySectionStateKey) !== null;
+        return legacySectionStateLoaded ? readSectionOverrides(legacySectionStateKey) : new Map();
       } catch { return new Map(); }
     }
 
@@ -628,27 +638,26 @@
       } catch { /* ストレージ無効時も現在の画面状態は維持する */ }
     }
 
-    function saveSectionStates() {
-      for (const section of document.querySelectorAll("#sections > .list-section")) {
-        const toggle = section.querySelector(".section-toggle");
-        const key = section.dataset.sectionKey;
-        if (toggle && key) sectionOverrides.set(key, toggle.getAttribute("aria-expanded") !== "true");
-      }
+    function saveSectionOverride(key, collapsed) {
+      sectionOverrides.set(key, collapsed);
       persistSectionOverrides();
     }
 
-    function rememberUninitializedSectionStates() {
-      if (!settingsReady) return;
-      let changed = false;
-      for (const section of document.querySelectorAll("#sections > .list-section")) {
-        const toggle = section.querySelector(".section-toggle");
-        const key = section.dataset.sectionKey;
-        if (toggle && key && !sectionOverrides.has(key)) {
-          sectionOverrides.set(key, toggle.getAttribute("aria-expanded") !== "true");
-          changed = true;
+    function migrateLegacySectionOverrides() {
+      if (!legacySectionStateLoaded) return;
+      for (const [key, collapsed] of sectionOverrides) {
+        const configured = currentSettings.openSections;
+        const defaultCollapsed = Array.isArray(configured)
+          ? !configured.some(item => typeof item === "string" && item.trim().toLocaleLowerCase("ja") === key.trim().toLocaleLowerCase("ja"))
+          : Array.isArray(currentSettings.collapsedSections) &&
+            currentSettings.collapsedSections.some(item => typeof item === "string" && item.trim().toLocaleLowerCase("ja") === key.trim().toLocaleLowerCase("ja"));
+        if (collapsed === defaultCollapsed) {
+          sectionOverrides.delete(key);
         }
       }
-      if (changed) persistSectionOverrides();
+      persistSectionOverrides();
+      try { localStorage.removeItem(legacySectionStateKey); } catch { /* 旧状態の掃除に失敗しても新しい状態を使う */ }
+      legacySectionStateLoaded = false;
     }
 
     function isSectionCollapsed(key) {
@@ -658,7 +667,7 @@
         return !openSections.some(item => typeof item === "string" && item.trim().toLocaleLowerCase("ja") === String(key).trim().toLocaleLowerCase("ja"));
       }
       const defaults = currentSettings.collapsedSections;
-      return Array.isArray(defaults) && defaults.some(item => typeof item === "string" && item.trim() === key);
+      return Array.isArray(defaults) && defaults.some(item => typeof item === "string" && item.trim().toLocaleLowerCase("ja") === String(key).trim().toLocaleLowerCase("ja"));
     }
 
     function rememberOpened(program) {
@@ -818,7 +827,7 @@
         content.classList.toggle("is-collapsed", nextCollapsed);
         content.setAttribute("aria-hidden", String(nextCollapsed));
         content.toggleAttribute("inert", nextCollapsed);
-        saveSectionStates();
+        saveSectionOverride(key, nextCollapsed);
       });
       heading.append(title, meta);
       section.append(heading, content);
@@ -883,7 +892,6 @@
         return;
       }
       host.append(...ordered);
-      rememberUninitializedSectionStates();
     }
     $("search").addEventListener("input", render);
 
@@ -984,7 +992,7 @@
       $("sections").append(error);
     }
 
-    async function init() {
+    async function loadLauncher() {
       sectionOverrides = loadSectionOverrides();
       // 以前に取得した一覧を先に表示し、通信完了を待たせない。
       const previous = cachedPrograms();
@@ -1013,7 +1021,7 @@
         // JSONが削除・未配置でも、以前の表示設定が残ってしまわないよう初期値へ戻す。
         applySettings({}, true);
       }
-      settingsReady = true;
+      migrateLegacySectionOverrides();
       if (previous.length) {
         allPrograms = mergePrograms(previous, definitions);
         render();
@@ -1057,6 +1065,12 @@
 
       const detail = discoveryResult.error?.message || configResult.error?.message || "原因不明のエラー";
       showLoadError(`${detail}\nオンライン接続を確認してください。初回の一覧取得後は、保存済み一覧をオフラインでも表示できます。program-index.json は任意です。`);
+    }
+
+    function init() {
+      if (initPromise) return initPromise;
+      initPromise = loadLauncher().finally(() => { initPromise = null; });
+      return initPromise;
     }
 
     init();

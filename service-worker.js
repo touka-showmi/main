@@ -51,7 +51,10 @@ async function networkFirst(request) {
     }
     return response;
   } catch (error) {
-    const saved = await caches.match(request);
+    const url = new URL(request.url);
+    const isLauncher = request.mode === "navigate" &&
+      (url.pathname.endsWith("/") || /\/index\.html$/i.test(url.pathname));
+    const saved = await caches.match(request, { ignoreSearch: isLauncher });
     if (saved) return saved;
     const offlinePage = await caches.match(new URL("./offline.html", self.registration.scope).href);
     if (request.mode === "navigate" && offlinePage) return offlinePage;
