@@ -122,6 +122,12 @@ JSONではコメントや末尾の余分なカンマは使えません。変更�
 4. GitHubリポジトリの **Settings → Pages** で公開設定を確認し、HTTPSのPages URLでランチャーを一度開きます。
 5. オフラインで使いたいHTMLをオンライン状態で一度開きます。次からは保存された最後のバージョンが表示されます。
 
+## 旧URLからのリダイレクト
+
+- ツール本体を別フォルダーへ移動した後も旧URLを使えるようにする場合は、旧パスにリダイレクト用HTMLを残します。例として `tools/example.html` から `tools2/example.html` へ移す場合、旧パスのHTMLが `../tools2/example.html` へ自動転送します。
+- 転送先はリダイレクト用HTMLに直接記述するため、実行時にJSONやネットワークから転送先を取得しません。JavaScriptが使えない場合の自動転送と、手動で開けるリンクも含めます。
+- GitHub PagesはHTTPリダイレクトを設定できないため、旧URLを開くと転送用ページを経由してから新URLへ移動します。転送用HTMLを削除すると旧URLは404になります。
+
 ## オフライン動作と制約
 
 - PWAとService WorkerはHTTPS（GitHub Pagesの通常URLは対応）またはlocalhostで動作します。`file://` から直接開いた場合は利用できません。
