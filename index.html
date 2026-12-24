@@ -64,6 +64,14 @@
     .scroll-cue { display: none; color: #9ba9c6; font-size: .7rem; white-space: nowrap; }
     .collapse-indicator { color: var(--muted); font-size: 1.15rem; line-height: 1; transition: transform .15s ease; }
     .section-toggle[aria-expanded="false"] .collapse-indicator { transform: rotate(-90deg); }
+    .section-content {
+      display: grid;
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transition: grid-template-rows .18s cubic-bezier(.2, .7, .2, 1), opacity .14s ease;
+    }
+    .section-content.is-collapsed { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+    .section-content-inner { min-height: 0; overflow: hidden; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
@@ -727,14 +735,21 @@
       const content = document.createElement("div");
       content.className = "section-content";
       content.id = `section-content-${++sectionContentId}`;
+      const contentInner = document.createElement("div");
+      contentInner.className = "section-content-inner";
+      content.append(contentInner);
       const collapsed = isSectionCollapsed(key);
       toggle.setAttribute("aria-expanded", String(!collapsed));
       toggle.setAttribute("aria-controls", content.id);
-      content.hidden = collapsed;
+      content.classList.toggle("is-collapsed", collapsed);
+      content.setAttribute("aria-hidden", String(collapsed));
+      content.toggleAttribute("inert", collapsed);
       toggle.addEventListener("click", () => {
         const nextCollapsed = toggle.getAttribute("aria-expanded") === "true";
         toggle.setAttribute("aria-expanded", String(!nextCollapsed));
-        content.hidden = nextCollapsed;
+        content.classList.toggle("is-collapsed", nextCollapsed);
+        content.setAttribute("aria-hidden", String(nextCollapsed));
+        content.toggleAttribute("inert", nextCollapsed);
         saveSectionStates();
       });
       heading.append(title, meta);
@@ -754,12 +769,12 @@
         const grid = document.createElement("div");
         grid.className = "grid";
         for (const program of recent) grid.append(makeCard(program));
-        section.querySelector(".section-content").append(grid);
+        section.querySelector(".section-content-inner").append(grid);
       } else {
         const empty = document.createElement("div");
         empty.className = "recent-empty";
         empty.textContent = "プログラムを開くと、ここに表示されます。";
-        section.querySelector(".section-content").append(empty);
+        section.querySelector(".section-content-inner").append(empty);
       }
       return section;
     }
@@ -771,7 +786,7 @@
         const grid = document.createElement("div");
         grid.className = "grid";
         for (const program of items) grid.append(makeCard(program));
-        section.querySelector(".section-content").append(grid);
+        section.querySelector(".section-content-inner").append(grid);
         sections.push(section);
       }
       return sections;
