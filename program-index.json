@@ -4,6 +4,7 @@
     "title": "プログラムランチャー",
     "subtitle": "使いたいツールを選択してください。",
     "showPath": true,
+    "mobileRows": 2,
     "sectionOrder": [
       "recent",
       "tools2",

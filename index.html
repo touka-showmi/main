@@ -142,7 +142,8 @@
         display: grid;
         grid-auto-flow: column;
         grid-auto-columns: clamp(112px, 34vw, 150px);
-        grid-template-columns: none;
+        grid-template-rows: repeat(var(--mobile-rows, 2), minmax(0, max-content));
+        align-content: start;
         gap: 10px;
         overflow-x: auto;
         overflow-y: hidden;
@@ -736,6 +737,11 @@
       document.title = title;
       $("subtitle").textContent = subtitle;
       document.documentElement.classList.toggle("hide-path", currentSettings.showPath === false);
+      const configuredMobileRows = Number(currentSettings.mobileRows);
+      const mobileRows = Number.isInteger(configuredMobileRows) && configuredMobileRows >= 1
+        ? Math.min(configuredMobileRows, 4)
+        : 2;
+      document.documentElement.style.setProperty("--mobile-rows", mobileRows);
     }
 
     async function fetchJSON(url) {
