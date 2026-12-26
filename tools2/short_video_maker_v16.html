@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101116">
-<title>Short Video Maker Ver.13 — Export Controls & Resource Estimates</title>
+<title>Short Video Maker Ver.16 — Optimized Ohtemis and WASM Export</title>
 <style>
 :root{color-scheme:dark;--bg:#101116;--panel:#191b23;--panel2:#20232d;--line:#303440;--text:#f4f5f8;--muted:#a4a9b6;--accent:#8b9cff;--accent2:#6579f5}
 *{box-sizing:border-box}
@@ -264,7 +264,7 @@ progress{width:100%;height:7px;display:none;accent-color:var(--accent);margin-to
 <div class="app">
   <header>
     <div>
-      <h1>Short Video Maker <span style="font-size:.55em;color:var(--muted);font-weight:600">Ver.13</span></h1>
+      <h1>Short Video Maker <span style="font-size:.55em;color:var(--muted);font-weight:600">Ver.16</span></h1>
       <p class="lead">9:16 Shorts ／ 元動画の比率を維持して背景をブラー合成</p>
     </div>
     <div class="header-actions" aria-label="編集履歴とヘルプ">
@@ -535,7 +535,7 @@ progress{width:100%;height:7px;display:none;accent-color:var(--accent);margin-to
             <strong>映像：</strong>選択したコンテナ・コーデック・解像度・フレームレートで再エンコードします。品質基準（CRF）は品質を優先し、目標ビットレートは容量を予測しやすくします。速度優先／バランス／画質優先はエンコーダーの速度設定です。<br>
             <strong>音声：</strong>入力に音声がある場合、選択したコーデック・ビットレート・サンプルレート・チャンネルで再エンコードします。音量自動調整はラウドネス正規化を適用します。<br>
             <strong>互換性：</strong>選択したFFmpeg.wasmコアにエンコーダーやコンテナが含まれない場合、書き出し前の検査で利用不可として通知します。<br>
-            <strong>注意：</strong>WASMメモリ、入力ファイル、作業フレーム、出力バッファが同時に存在するため、大きな動画や高解像度ではメモリ不足になる可能性があります。
+            <strong>注意：</strong>対応時はWORKERFSから入力を直接読み込みます。非対応時は入力コピー方式に切り替え、互換性検査でも大きな入力はその場合だけ確認します。WASM出力と作業フレームはメモリを使うため、長時間・高ビットレート・高解像度では余裕を持った設定を推奨します。
           </div>
         </details>
         <div class="quality-note" id="nativeEngineRow" hidden>
@@ -669,9 +669,9 @@ progress{width:100%;height:7px;display:none;accent-color:var(--accent);margin-to
  */
 window.OhtemisFFmpeg = (() => {
   'use strict';
-  const COPY_BYTES = 4 * 1024 * 1024;
   const api = () => window.Ohtemis;
   const bare = path => String(path).replace(/^\/+/, '');
+  const isApiFile = file => !!file && typeof file === 'object' && 'handle' in file;
   const clock = ms => {
     const s = Math.max(0, ms) / 1000;
     const pad = n => String(Math.floor(n)).padStart(2, '0');
@@ -700,19 +700,12 @@ window.OhtemisFFmpeg = (() => {
       this.check();
     }
 
-    // data: Uint8Array か Blob。大きな入力は Blob のまま渡すと、メモリに全部は読み込まない。
-    async writeFile(path, data, onCopy) {
+    // Ohtemis accepts Blob inputs directly; avoid staging large media through file writes.
+    async writeFile(path, data) {
       this.check();
       const name = bare(path);
       const blob = data instanceof Blob ? data : new Blob([data]);
-      const file = await api().files.create('', { name });
-      this.files.set(name, file);
-      for (let offset = 0; offset < blob.size; offset += COPY_BYTES) {
-        this.check();
-        await api().files.write(file, await blob.slice(offset, offset + COPY_BYTES).arrayBuffer());
-        onCopy?.(Math.min(blob.size, offset + COPY_BYTES), blob.size);
-      }
-      this.check();
+      this.files.set(name, blob);
     }
 
     async exec(args) {
@@ -794,13 +787,15 @@ window.OhtemisFFmpeg = (() => {
       const file = this.files.get(bare(path));
       if (!file) return;
       this.files.delete(bare(path));
-      await api().files.release(file);
+      if (isApiFile(file)) await api().files.release(file);
     }
 
     terminate() {
       this.terminated = true;
       this.task?.cancel()?.catch?.(() => {});
-      for (const file of this.files.values()) api().files.release(file).catch(() => {});
+      for (const file of this.files.values()) {
+        if (isApiFile(file)) api().files.release(file).catch(() => {});
+      }
       this.files.clear();
     }
   }
@@ -1090,6 +1085,12 @@ window.OhtemisFFmpeg = (() => {
   let ffmpegCapabilityProbeCapture = false;
   let ffmpegCapabilityProbeText = '';
   let ffmpegCapabilities = null;
+  let wasmWorkerFsUsable = true;
+  let titleOverlayBlobCache = null;
+  let nativeFailure = '';
+  let nativeLacksH264 = false;
+  let chipFailure = '';
+  let chipFormats = null;
   let exportStartedAt = 0;
   let exportProcessedMediaSeconds = 0;
   let exportInitialEstimate = null;
@@ -1515,7 +1516,7 @@ window.OhtemisFFmpeg = (() => {
     if (minutes < 60) return `${minutes}分${String(remainder).padStart(2,'0')}秒`;
     return `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
   }
-  function calculateExportEstimate(range = getTrimRange()) {
+  function calculateExportEstimate(range = getTrimRange(), memoryOptions = {}) {
     const duration = Math.max(0, range.end - range.start);
     if (!sourceFile || !mediaReady || duration <= 0) return null;
     const {width,height} = getOutputDimensions();
@@ -1545,22 +1546,32 @@ window.OhtemisFFmpeg = (() => {
     const sizeLow = nominalSize * (rateControlInput.value === 'crf' ? 0.68 : 0.94);
     const sizeHigh = nominalSize * (rateControlInput.value === 'crf' ? 1.38 : 1.07);
 
-    // Peak process footprint: source copies/MEMFS + output MEMFS/read buffer +
-    // image/filter frames + a conservative fixed WASM/runtime allowance.
+    const chip = memoryOptions.chip ?? !chipBlocker();
+    const native = memoryOptions.native ?? (!chip && !nativeBlocker(true));
+    const workerFs = !chip && !native && (memoryOptions.workerFs ?? wasmWorkerFsUsable);
+    const route = chip ? 'chip' : native ? 'native' : 'wasm';
     const inputBytes = Number(sourceFile.size) || 0;
     const frameBytes = width * height * 4;
     const titleOverlayBytes = titleInput.value.trim() ? frameBytes : 0;
-    const runtimeLow = 160 * 1024 * 1024;
-    const runtimeHigh = 280 * 1024 * 1024;
-    const memoryLow = runtimeLow + inputBytes * 1.8 + sizeLow * 2.2 + frameBytes * 3 + titleOverlayBytes * 1.5;
-    const memoryHigh = runtimeHigh + inputBytes * 2.6 + sizeHigh * 3.2 + frameBytes * 6 + titleOverlayBytes * 2.5;
-    const availableClassBytes = memoryGb ? memoryGb * 1024 ** 3 : 0;
-    const riskRatio = availableClassBytes ? memoryHigh / availableClassBytes : memoryHigh / (768 * 1024 * 1024);
+    const runtimeLow = (chip ? 128 : native ? 96 : 160) * 1024 * 1024;
+    const runtimeHigh = (chip ? 224 : native ? 160 : 280) * 1024 * 1024;
+    const inputLow = chip || native ? 0 : workerFs ? 16 * 1024 * 1024 : inputBytes * 1.8;
+    const inputHigh = chip || native ? 0 : workerFs ? 32 * 1024 * 1024 : inputBytes * 2.6;
+    const outputLow = chip || native ? 16 * 1024 * 1024 : sizeLow * 2.2;
+    const outputHigh = chip || native ? 32 * 1024 * 1024 : sizeHigh * 3.2;
+    const frameFactorLow = chip ? 2 : 3;
+    const frameFactorHigh = chip ? 4 : 6;
+    const overlayLow = 1.5;
+    const overlayHigh = chip ? 2 : 2.5;
+    const memoryLow = runtimeLow + inputLow + outputLow + frameBytes * frameFactorLow + titleOverlayBytes * overlayLow;
+    const memoryHigh = runtimeHigh + inputHigh + outputHigh + frameBytes * frameFactorHigh + titleOverlayBytes * overlayHigh;
+    const availableClassBytes = (memoryGb || 2) * 1024 ** 3;
+    const riskRatio = memoryHigh / availableClassBytes;
     const risk = riskRatio >= 0.55 || memoryHigh >= 1.5 * 1024 ** 3 ? 'high' : riskRatio >= 0.28 || memoryHigh >= 700 * 1024 ** 2 ? 'caution' : 'normal';
-    return {duration,fps,width,height,timeLow,timeHigh,timeCenter:centerSeconds,sizeLow,sizeHigh,sizeCenter:nominalSize,memoryLow,memoryHigh,memoryGb,risk,videoBitrate,audioBitrate,realtimeFactor};
+    return {duration,fps,width,height,timeLow,timeHigh,timeCenter:centerSeconds,sizeLow,sizeHigh,sizeCenter:nominalSize,memoryLow,memoryHigh,memoryGb,risk,videoBitrate,audioBitrate,realtimeFactor,route,workerFs};
   }
-  function updateExportEstimateUI() {
-    const estimate = calculateExportEstimate();
+  function updateExportEstimateUI(memoryOptions = {}) {
+    const estimate = calculateExportEstimate(getTrimRange(), memoryOptions);
     const timeMain = $('estimateTimeMain');
     if (!estimate) {
       timeMain.textContent = '動画を読み込むと算出';
@@ -1578,7 +1589,8 @@ window.OhtemisFFmpeg = (() => {
     timeMain.textContent = `${formatEstimateDuration(estimate.timeLow)} ～ ${formatEstimateDuration(estimate.timeHigh)}`;
     $('estimateTimeSub').textContent = `中央値の目安 ${formatEstimateDuration(estimate.timeCenter)} ／ ${estimate.fps.toFixed(2)} fps`;
     $('estimateMemoryMain').textContent = `${formatBytes(estimate.memoryLow)} ～ ${formatBytes(estimate.memoryHigh)}`;
-    $('estimateMemorySub').textContent = `入力 ${formatBytes(sourceFile.size)}・出力 ${formatBytes(estimate.sizeCenter)}・WASM作業領域を含むピーク予測`;
+    const routeLabel = ({ chip: '端末チップ/GPU', native: 'Ohtemis FFmpeg', wasm: estimate.workerFs ? 'FFmpeg.wasm + WORKERFS' : 'FFmpeg.wasm（入力コピー）' })[estimate.route];
+    $('estimateMemorySub').textContent = `${routeLabel} ／ 出力予測 ${formatBytes(estimate.sizeCenter)}・作業領域を含むピーク概算`;
     $('estimateSizeMain').textContent = `${formatBytes(estimate.sizeLow)} ～ ${formatBytes(estimate.sizeHigh)}`;
     $('estimateSizeSub').textContent = `映像 約${(estimate.videoBitrate/1000000).toFixed(1)} Mbps${estimate.audioBitrate ? ` + 音声 ${(estimate.audioBitrate/1000).toFixed(0)} kbps` : ' ／ 音声なし'}`;
     const riskEl = $('estimateRisk');
@@ -2822,7 +2834,6 @@ window.OhtemisFFmpeg = (() => {
     }
   }
   // ネイティブ版で使えないもの。これらを選んだ書き出しは FFmpeg.wasm で行う。
-  let nativeFailure = '';
   function nativeBlocker(forExport) {
     if (!window.OhtemisFFmpeg.available()) return 'このブラウザにはOhtemis APIがありません。';
     if (!$('useNativeEngine').checked) return 'ネイティブFFmpegがオフです。';
@@ -2836,15 +2847,12 @@ window.OhtemisFFmpeg = (() => {
     }
     return '';
   }
-  let nativeLacksH264 = false;
   window.Ohtemis?.info().then(info => {
     const video = info?.engines?.transcode?.softwareEncoders?.video;
     nativeLacksH264 = Array.isArray(video) && !video.includes('h264');
     if (nativeLacksH264) updateNativeEngineUI();
   }).catch(() => {});
   // 端末のチップ（MediaCodec）とGPUで合成から圧縮まで行う経路。使えない設定はFFmpegで書き出す。
-  let chipFailure = '';
-  let chipFormats = null;
   const chipVideoCodec = () => ({ h264: 'h264', h265: 'hevc', vp9: 'vp9', vp8: 'vp8' })[videoCodecInput.value] || 'h264';
   const chipFormat = () => ({ mp4: 'mp4', mkv: 'mkv', webm: 'webm' })[containerInput.value] || 'mp4';
   const chipHasAudio = () => includeAudioInput.checked && sourceHasAudio !== false;
@@ -2871,7 +2879,8 @@ window.OhtemisFFmpeg = (() => {
     const { width: W, height: H } = getOutputDimensions();
     const rect = getMainVideoRect(W, H);
     const even = value => Math.round(value / 2) * 2;
-    await engine.writeFile('source', sourceFile, (done, total) => setStatus(`入力ファイルを渡しています… ${Math.round(done / total * 100)}%`));
+    setStatus(`端末チップへ入力動画を直接渡しています（${formatBytes(sourceFile.size)}）。`);
+    await engine.writeFile('source', sourceFile);
     const inputs = { source: engine.get('source') };
     const compose = {
       x: even(rect.x), y: even(rect.y),
@@ -2881,8 +2890,11 @@ window.OhtemisFFmpeg = (() => {
     };
     if (titleInput.value.trim()) {
       const canvas = createTitleOverlayCanvas();
-      const pixels = canvas.getContext('2d').getImageData(0, 0, W, H).data;
-      await engine.writeFile('title.rgba', new Uint8Array(pixels.buffer));
+      let pixels = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+      await engine.writeFile('title.rgba', new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength));
+      pixels = null;
+      canvas.width = 0;
+      canvas.height = 0;
       inputs['title.rgba'] = engine.get('title.rgba');
       compose.overlay = 'title.rgba';
     }
@@ -2930,6 +2942,7 @@ window.OhtemisFFmpeg = (() => {
       : `${chip} ` + (blocker
       ? `FFmpeg.wasmで書き出します。${blocker}`
       : '端末のCPUで直接処理します。H.264はOpenH264を使うため、CRFは目安のビットレートに置き換え、仕上がりはWASM版と少し変わります。');
+    updateExportEstimateUI();
   }
   ['useNativeEngine', 'useChipEngine', 'videoCodec', 'audioCodec', 'includeAudio', 'normalizeAudio', 'outputContainer'].forEach(id => $(id)?.addEventListener('change', () => {
     if (id === 'useNativeEngine') nativeFailure = '';
@@ -3096,10 +3109,38 @@ window.OhtemisFFmpeg = (() => {
       $('estimateLiveStatus').textContent = `エンコード開始後 ${formatEstimateDuration(elapsed)}。${forecast}。FFmpegの処理時間を取得中です。`;
     }
   }
-  async function createTitleOverlayPng() {
-    const overlayCanvas = createTitleOverlayCanvas();
-    const blob = await new Promise((resolve, reject) => overlayCanvas.toBlob(value => value ? resolve(value) : reject(new Error('タイトル画像をPNG化できませんでした。')), 'image/png'));
-    return new Uint8Array(await blob.arrayBuffer());
+  async function createTitleOverlayBlob() {
+    const output = getOutputDimensions();
+    const key = JSON.stringify({
+      width: output.width,
+      height: output.height,
+      title: titleInput.value.trim(),
+      size: Number(sizeInput.value) || 0,
+      x: Number(titleXInput.value) || 0,
+      y: Number(titleYInput.value) || 0,
+      color: colorInput.value,
+      plate: !!plateInput.checked
+    });
+    if (titleOverlayBlobCache?.key === key) return titleOverlayBlobCache.promise;
+    const promise = (async () => {
+      const overlayCanvas = createTitleOverlayCanvas();
+      try {
+        return await new Promise((resolve, reject) => overlayCanvas.toBlob(
+          value => value ? resolve(value) : reject(new Error('タイトル画像をPNG化できませんでした。')),
+          'image/png'
+        ));
+      } finally {
+        overlayCanvas.width = 0;
+        overlayCanvas.height = 0;
+      }
+    })();
+    titleOverlayBlobCache = { key, promise };
+    try {
+      return await promise;
+    } catch (error) {
+      if (titleOverlayBlobCache?.promise === promise) titleOverlayBlobCache = null;
+      throw error;
+    }
   }
   function createTitleOverlayCanvas() {
     const output = getOutputDimensions();
@@ -3171,7 +3212,7 @@ window.OhtemisFFmpeg = (() => {
     }
     return { graph: chains.join(';'), duration, width: W, height: H, fade };
   }
-  async function saveOutputBytes(bytes, suggestedName, saveHandle) {
+  async function saveOutputBytes(bytes, suggestedName, saveHandle, releaseSource = null) {
     if (saveHandle) {
       const writable = await saveHandle.createWritable();
       try {
@@ -3184,10 +3225,14 @@ window.OhtemisFFmpeg = (() => {
         try { await writable.abort(error); } catch (_) {}
         throw error;
       }
+      bytes = null;
+      releaseSource?.();
       return;
     }
     const container = getSelectedContainerInfo();
     const blob = new Blob([bytes], { type: container.mime });
+    bytes = null;
+    releaseSource?.();
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -3196,6 +3241,41 @@ window.OhtemisFFmpeg = (() => {
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 120000);
+  }
+  async function mountWasmInputFile(engine, file, mountPoint) {
+    if (engine.kind === 'native' || typeof engine.createDir !== 'function' ||
+        typeof engine.mount !== 'function' || typeof engine.unmount !== 'function' ||
+        typeof engine.deleteDir !== 'function' || !file?.name ||
+        /[\/\\\0]/.test(file.name) || file.name === '.' || file.name === '..') {
+      return { mounted: false, error: new Error('WORKERFS入力マウントを利用できません。') };
+    }
+    try {
+      await engine.createDir(mountPoint);
+      await engine.mount('WORKERFS', { files: [file] }, mountPoint);
+      return { mounted: true, mountPoint, path: `${mountPoint}/${file.name}` };
+    } catch (error) {
+      try {
+        await releaseWasmInputMount(engine, mountPoint);
+        return { mounted: false, error };
+      } catch (cleanupError) {
+        return {
+          mounted: false,
+          error: new Error(`${error?.message || error}（入力マウントの後始末にも失敗: ${cleanupError?.message || cleanupError}）`)
+        };
+      }
+    }
+  }
+  async function releaseWasmInputMount(engine, mountPoint) {
+    if (!engine || !mountPoint) return;
+    let unmountError = null;
+    try { await engine.unmount(mountPoint); } catch (error) { unmountError = error; }
+    try { await engine.deleteDir(mountPoint); }
+    catch (deleteError) {
+      if (unmountError) {
+        throw new Error(`WORKERFSの解除に失敗しました: ${unmountError?.message || unmountError}; マウント先削除にも失敗しました: ${deleteError?.message || deleteError}`);
+      }
+      throw deleteError;
+    }
   }
   async function startFFmpegExport() {
     if (!sourceFile || !mediaReady || ffmpegExporting) return;
@@ -3209,13 +3289,12 @@ window.OhtemisFFmpeg = (() => {
       setStatus('終了時間は開始時間より後に設定してください。');
       return;
     }
-    const estimate = calculateExportEstimate(range);
+    let estimate = calculateExportEstimate(range);
     if (!estimate) { setStatus('書き出し見積もりを計算できません。動画と範囲を確認してください。'); return; }
     const estimatedBytes = Math.ceil(estimate.sizeCenter);
-    const workingSetEstimate = estimate.memoryHigh;
-    // メモリの予測はWASM版のもの。ネイティブ版はファイルを端末に置いたまま処理する。
-    if (estimate.risk !== 'normal' && chipBlocker() && nativeBlocker(true)) {
-      const riskMessage = `推定ピークメモリは ${formatBytes(estimate.memoryLow)} ～ ${formatBytes(estimate.memoryHigh)} です。` +
+    if (estimate.risk !== 'normal') {
+      const routeLabel = ({ chip: '端末チップ/GPU', native: 'Ohtemis FFmpeg', wasm: 'FFmpeg.wasm' })[estimate.route];
+      const riskMessage = `${routeLabel}経路の推定ピークメモリは ${formatBytes(estimate.memoryLow)} ～ ${formatBytes(estimate.memoryHigh)} です。` +
         (estimate.risk === 'high' ? 'この端末ではメモリ不足やタブ終了の可能性が高くなります。' : '他のアプリやタブを閉じると安定しやすくなります。') +
         '低い解像度、短い範囲、速度優先設定を推奨します。続行しますか？';
       const accepted = window.confirm(riskMessage);
@@ -3259,6 +3338,8 @@ window.OhtemisFFmpeg = (() => {
     let engine = null;
     let ffmpegLoadTask = null;
     let inputPath = '';
+    let inputMountPoint = '';
+    let inputMountCleanupWarning = '';
     let outputPath = '';
     let titlePath = '';
     let includeTitle = false;
@@ -3275,6 +3356,7 @@ window.OhtemisFFmpeg = (() => {
         exportDuration = duration;
         const started = performance.now();
         try {
+          estimate = calculateExportEstimate(range, { chip: true });
           const { size, how } = await raceFFmpegCancellation(exportWithChip(chip, range, outputName, saveHandle, estimate));
           progress.value = 100;
           setStatus(`書き出し完了：${outputName} ／ ${formatBytes(size)} ／ 端末の${how}とGPUで ${((performance.now() - started) / 1000).toFixed(1)}秒。`);
@@ -3307,22 +3389,51 @@ window.OhtemisFFmpeg = (() => {
       const filterInfo = buildFFmpegFilterGraph(range, includeTitle, native);
       exportDuration = filterInfo.duration;
       const inputSize = formatBytes(sourceFile.size);
-      const memoryWarning = !native && (sourceFile.size + estimatedBytes) > 512 * 1024 * 1024
-        ? ' 入力と出力の合計が512MBを超える見込みです。WASMのメモリ上限に達する可能性があるため、短い範囲での書き出しを推奨します。'
-        : '';
+      if (!native) {
+        const mountPoint = `/input_mount_${stamp}`;
+        const mountResult = await mountWasmInputFile(engine, sourceFile, mountPoint);
+        if (mountResult.mounted) {
+          inputMountPoint = mountResult.mountPoint;
+          inputPath = mountResult.path;
+          wasmWorkerFsUsable = true;
+        } else {
+          wasmWorkerFsUsable = false;
+        }
+      }
+      const actualEstimate = calculateExportEstimate(range, { chip: false, native, workerFs: !!inputMountPoint });
+      const riskRank = { normal: 0, caution: 1, high: 2 };
+      const needsUpdatedWarning = actualEstimate.risk !== 'normal' &&
+        (riskRank[actualEstimate.risk] > riskRank[estimate.risk] || actualEstimate.memoryHigh > estimate.memoryHigh * 1.2);
+      estimate = actualEstimate;
+      exportInitialEstimate = estimate;
+      updateExportEstimateUI({ chip: false, native, workerFs: !!inputMountPoint });
+      if (needsUpdatedWarning) {
+        const routeLabel = native ? 'Ohtemis FFmpeg' : inputMountPoint ? 'FFmpeg.wasm + WORKERFS' : 'FFmpeg.wasm（入力コピー）';
+        const riskMessage = `${routeLabel}経路の推定ピークメモリは ${formatBytes(estimate.memoryLow)} ～ ${formatBytes(estimate.memoryHigh)} です。` +
+          (estimate.risk === 'high' ? 'メモリ不足やタブ終了の可能性が高くなります。' : '他のアプリやタブを閉じると安定しやすくなります。') +
+          '低い解像度、短い範囲、速度優先設定を推奨します。続行しますか？';
+        if (!window.confirm(riskMessage)) {
+          setStatus('実際の書き出し経路のメモリ見積もりに基づき、処理を開始しませんでした。');
+          return;
+        }
+      }
       if (native) {
-        await raceFFmpegCancellation(engine.writeFile(inputPath, sourceFile, (done, total) => setStatus(`ネイティブFFmpegへ入力ファイルを渡しています… ${Math.round(done / total * 100)}%（${inputSize}）`)));
+        setStatus(`ネイティブFFmpeg入力を準備しています（${inputSize}）。Blobを直接APIへ渡します。`);
+        await raceFFmpegCancellation(engine.writeFile(inputPath, sourceFile));
+      } else if (inputMountPoint) {
+        setStatus(`FFmpeg.wasmが元動画をWORKERFSから直接読み込みます（${inputSize}）。入力全体のメモリコピーはありません。`);
       } else {
-        setStatus(`FFmpeg.wasmへ入力ファイルを転送しています（${inputSize}）。一時メモリ概算 ${formatBytes(workingSetEstimate)}。入力・タイトルデータは処理後に解放します。${memoryWarning}`);
+        setStatus(`WORKERFSを使えないためFFmpeg.wasmへ動画をコピーしています（${inputSize}）。推定ピーク ${formatBytes(estimate.memoryHigh)}。`);
         let inputBytes = new Uint8Array(await raceFFmpegCancellation(sourceFile.arrayBuffer()));
         if (ffmpegCancelRequested) throw new Error('書き出しはキャンセルされました。');
         await raceFFmpegCancellation(engine.writeFile(inputPath, inputBytes));
         inputBytes = null;
       }
       if (includeTitle) {
-        let titleBytes = await raceFFmpegCancellation(createTitleOverlayPng());
-        await raceFFmpegCancellation(engine.writeFile(titlePath, titleBytes));
-        titleBytes = null;
+        const titleBlob = await raceFFmpegCancellation(createTitleOverlayBlob());
+        let titleData = native ? titleBlob : new Uint8Array(await raceFFmpegCancellation(titleBlob.arrayBuffer()));
+        await raceFFmpegCancellation(engine.writeFile(titlePath, titleData));
+        titleData = null;
       }
       if (ffmpegCancelRequested) throw new Error('書き出しはキャンセルされました。');
       // Input-side accurate seeking avoids decoding the whole source before the
@@ -3388,7 +3499,18 @@ window.OhtemisFFmpeg = (() => {
       if (ffmpegCancelRequested) throw new Error('書き出しはキャンセルされました。');
       if (exitCode !== 0) throw new Error(`FFmpegが終了コード ${exitCode} を返しました。入力コーデックまたはメモリ制限を確認してください。`);
       // Release input and PNG data in MEMFS before materializing the final MP4.
-      if (inputPath) { try { await engine.deleteFile(inputPath); } catch (_) {} inputPath = ''; }
+      if (inputMountPoint) {
+        try {
+          await releaseWasmInputMount(engine, inputMountPoint);
+          inputMountPoint = '';
+          inputPath = '';
+        } catch (error) {
+          inputMountCleanupWarning = error?.message || String(error);
+        }
+      } else if (inputPath) {
+        try { await engine.deleteFile(inputPath); } catch (_) {}
+        inputPath = '';
+      }
       if (includeTitle && titlePath) { try { await engine.deleteFile(titlePath); } catch (_) {} titlePath = ''; }
       progress.value = 100;
       const encodeSeconds = (performance.now() - exportStartedAt) / 1000;
@@ -3400,7 +3522,7 @@ window.OhtemisFFmpeg = (() => {
       } else {
         setStatus('エンコード完了。出力データを保存しています…');
         let outputData = await raceFFmpegCancellation(engine.readFile(outputPath));
-        const outputBytes = outputData instanceof Uint8Array ? outputData : new Uint8Array(outputData);
+        let outputBytes = outputData instanceof Uint8Array ? outputData : new Uint8Array(outputData);
         if (!outputBytes.byteLength) throw new Error('出力ファイルが空です。');
         // readFile has returned an independent Uint8Array; delete the MEMFS copy
         // before invoking the browser save dialog/download path.
@@ -3409,17 +3531,19 @@ window.OhtemisFFmpeg = (() => {
         // The media has been encoded; avoid offering a misleading stop action during final save.
         stopButton.disabled = true;
         setStatus('エンコード完了。保存先へ書き込んでいます…');
-        await saveOutputBytes(outputBytes, outputName, saveHandle);
         outputSize = outputBytes.byteLength;
+        await saveOutputBytes(outputBytes, outputName, saveHandle, () => { outputBytes = null; });
+        outputBytes = null;
       }
-      setStatus(`書き出し完了：${outputName} ／ ${formatBytes(outputSize)} ／ ${containerInfo.extension.toUpperCase()}・${videoCodecInput.options[videoCodecInput.selectedIndex].text}${includeAudioInput.checked && sourceHasAudio !== false ? `・${audioCodecInput.options[audioCodecInput.selectedIndex].text}` : '・音声なし'} ／ ${engineLabel(engine)}で ${encodeSeconds.toFixed(1)}秒。`);
+      setStatus(`書き出し完了：${outputName} ／ ${formatBytes(outputSize)} ／ ${containerInfo.extension.toUpperCase()}・${videoCodecInput.options[videoCodecInput.selectedIndex].text}${includeAudioInput.checked && sourceHasAudio !== false ? `・${audioCodecInput.options[audioCodecInput.selectedIndex].text}` : '・音声なし'} ／ ${engineLabel(engine)}で ${encodeSeconds.toFixed(1)}秒。${inputMountCleanupWarning ? ` 入力一時領域の解放に失敗しました: ${inputMountCleanupWarning}` : ''}`);
     } catch (error) {
       if (ffmpegCancelRequested) setStatus('書き出しを中止しました。FFmpegを停止しました。');
       else setStatus('書き出しに失敗しました: ' + (error?.message || error));
     } finally {
       // Always remove temporary files from the FFmpeg virtual filesystem, including on failure.
       if (engine && ffmpegEngine === engine) {
-        if (inputPath) { try { await engine.deleteFile(inputPath); } catch (_) {} }
+        if (inputMountPoint) { try { await releaseWasmInputMount(engine, inputMountPoint); } catch (_) {} }
+        else if (inputPath) { try { await engine.deleteFile(inputPath); } catch (_) {} }
         if (outputPath) { try { await engine.deleteFile(outputPath); } catch (_) {} }
         if (includeTitle && titlePath) { try { await engine.deleteFile(titlePath); } catch (_) {} }
       }
@@ -3523,7 +3647,6 @@ window.OhtemisFFmpeg = (() => {
   }
   async function runFFmpegCompatibilityTest() {
     if (!sourceFile || ffmpegExporting || ffmpegDiagnosticsBusy) return;
-    if (sourceFile.size > 512 * 1024 * 1024 && nativeBlocker(false) && !window.confirm('このファイルは512MBを超えています。検査時にファイル全体をWASMメモリへコピーするため、ブラウザーがメモリ不足になる可能性があります。続行しますか？')) return;
     ffmpegCancelRequested = false;
     ffmpegDownloadProgressLabel = '';
     ffmpegLogLines = [];
@@ -3534,6 +3657,7 @@ window.OhtemisFFmpeg = (() => {
     let engine = null;
     let ffmpegLoadTask = null;
     let inputPath = '';
+    let inputMountPoint = '';
     let logCapture = '';
     let inputProbeLog = '';
     let inputLogHandler = null;
@@ -3546,14 +3670,30 @@ window.OhtemisFFmpeg = (() => {
       inputPath = `/diagnostic_${token}.${makeSafeExtension(sourceFile.name)}`;
       const native = engine.kind === 'native';
       const h264 = native ? 'libopenh264' : 'libx264';
-      setStatus(`互換性検査用ファイルを${engineLabel(engine)}へ渡しています（${formatBytes(sourceFile.size)}）。`);
       if (native) {
+        setStatus(`互換性検査用ファイルを${engineLabel(engine)}へ渡します（${formatBytes(sourceFile.size)}）。`);
         await raceFFmpegCancellation(engine.writeFile(inputPath, sourceFile));
       } else {
-        let inputBytes = new Uint8Array(await raceFFmpegCancellation(sourceFile.arrayBuffer()));
-        await raceFFmpegCancellation(engine.writeFile(inputPath, inputBytes));
-        inputBytes = null;
+        const mountPoint = `/diagnostic_mount_${token}`;
+        const mountResult = await mountWasmInputFile(engine, sourceFile, mountPoint);
+        if (mountResult.mounted) {
+          inputMountPoint = mountResult.mountPoint;
+          inputPath = mountResult.path;
+          wasmWorkerFsUsable = true;
+          setStatus(`互換性検査用動画をWORKERFSから直接読み込みます（${formatBytes(sourceFile.size)}）。`);
+        } else {
+          wasmWorkerFsUsable = false;
+          if (sourceFile.size > 512 * 1024 * 1024 &&
+              !window.confirm(`WORKERFSを利用できません（${mountResult.error?.message || mountResult.error}）。検査のため動画全体（${formatBytes(sourceFile.size)}）をWASMメモリへコピーします。続行しますか？`)) {
+            throw new Error('メモリ負荷を避けるため互換性検査を中止しました。');
+          }
+          setStatus(`WORKERFSを使えないため検査用動画をWASMへコピーしています（${formatBytes(sourceFile.size)}）。`);
+          let inputBytes = new Uint8Array(await raceFFmpegCancellation(sourceFile.arrayBuffer()));
+          await raceFFmpegCancellation(engine.writeFile(inputPath, inputBytes));
+          inputBytes = null;
+        }
       }
+      updateExportEstimateUI();
       if (ffmpegCancelRequested) throw new Error('検査はキャンセルされました。');
 
       setStatus('入力映像の形式・コーデック・先頭フレームを検査しています…');
@@ -3634,7 +3774,10 @@ window.OhtemisFFmpeg = (() => {
     } finally {
       if (inputLogHandler && engine) { try { engine.off('log', inputLogHandler); } catch (_) {} }
       if (encoderLogHandler && engine) { try { engine.off('log', encoderLogHandler); } catch (_) {} }
-      if (engine && ffmpegEngine === engine && inputPath) { try { await engine.deleteFile(inputPath); } catch (_) {} }
+      if (engine && ffmpegEngine === engine) {
+        if (inputMountPoint) { try { await releaseWasmInputMount(engine, inputMountPoint); } catch (_) {} }
+        else if (inputPath) { try { await engine.deleteFile(inputPath); } catch (_) {} }
+      }
       await settleCancelledFFmpegLoad(ffmpegLoadTask);
       ffmpegCancelResolve = null;
       ffmpegCancelPromise = null;
